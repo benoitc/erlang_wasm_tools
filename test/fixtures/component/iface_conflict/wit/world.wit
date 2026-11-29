@@ -1,0 +1,8 @@
+package example:conflict;
+
+/// Two interfaces from different packages with the same local name, `ops`.
+/// Both would be named `ops_run`, so loading all of it must be refused.
+world conflict {
+    export example:alpha/ops@1.0.0;
+    export example:beta/ops@1.0.0;
+}
