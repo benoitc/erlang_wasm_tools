@@ -115,7 +115,10 @@ Main decisions:
    spawns a watchdog that monitors the caller, the runner and the registry, and kills the
    runner at the deadline or when one of them dies. A late reply after a cancel or timeout
    is dropped by the alias; a runner crash never sends an exit signal to the caller.
-   JSON conversion runs in the runner, so a huge argument is bounded by its heap limit.
+   The runner traps exits, so a helper process linked to it (an HTTP connection that
+   the server closed, see E7) cannot kill the call; the deadline and a cancel use
+   `kill`, which no process can trap. JSON conversion runs in the runner, so a huge
+   argument is bounded by its heap limit.
 3. **Registries are optional gen_servers you supervise.** They hold named tools, their
    holders, admission (`max_concurrency`) and counters. No global or default registry.
 4. **Types come from the component.** The application never writes descriptors for a
@@ -360,6 +363,12 @@ erlang_wasm, released as 0.15.0:
 - **E6** accept `erlang_h1 ~> 0.13.1`. erlang_wasm 0.14.0 requires `~> 0.11.1` and
   barrel_mcp 4.8.1 `~> 0.13.1`, so Mix cannot resolve a project that uses both, and
   rebar3 silently picks one. Blocking for the MCP adapter in a Mix project.
+- **E7** a server closing its HTTP connection must not kill the guest's process.
+  Found while testing the network capability: the h1 connection is linked to the
+  guest's process and exits `{shutdown, peer_closed}` when the server closes after its
+  response (`connection: close`), which kills a caller that does not trap exits, at
+  any point of the call. wasm_tools is not blocked (its runner traps exits), but every
+  other erlang_wasm caller is exposed.
 - Later: a `wasi:config/store` host (two Wassette examples import it); per-call fuel and
   host-call usage for observability.
 
@@ -425,8 +434,8 @@ step. The three run in parallel sessions.
   `asyncval` copied), all smoke-tested against erlang_wasm 0.14.0; and the three
   prompts:
   - `~/Projects/erlang_wasm_component_tools_prompt.md`: erlang_wasm, branch
-    `component-tools` off 0.14.0, six commits (E1 describe, E2 argument checks, E4
-    HTTP grant and hook, E3 custom sections, E5 memory-limit context, E6 h1 0.13).
+    `component-tools` off 0.14.0, seven commits (E1 describe, E2 argument checks, E4
+    HTTP grant and hook, E3 custom sections, E5 memory-limit context, E6 h1 0.13, E7 HTTP peer close).
   - `~/Projects/barrel_mcp_dynamic_tools_prompt.md`: barrel_mcp, branch
     `dynamic-tools` off 4.8.1, four commits (B1 owner and exclusive names, B5 tool data,
     B3 visibility on tools/call, B2 batch registration).
