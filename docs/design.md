@@ -157,8 +157,9 @@ ok = wasm_tools:unload(Calc).
 
 %% Deadline and cancel
 {ok, Job} = wasm_tools:start_call(Calc, <<"add">>, Args, #{timeout => 500}),
-ok = wasm_tools:cancel(Job),
-{error, #{class := cancelled}} = wasm_tools:await(Job, 1000).
+{ok, 3} = wasm_tools:await(Job, 1000),
+{ok, Slow} = wasm_tools:start_call(Calc, <<"add">>, Args, #{}),
+ok = wasm_tools:cancel(Slow).   %% returns once the runner is gone; nothing to await
 
 %% Many components: a registry in your supervision tree
 {ok, Reg} = wasm_tools:start_link(#{max_concurrency => 64, observer => Fun}),

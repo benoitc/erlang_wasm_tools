@@ -153,7 +153,7 @@ memory_limit_stops_growth(_) ->
     ?assert(Pages > 128).
 
 network_reaches_only_its_grant(_) ->
-    {Port, Server} = http_server(),
+    {Port, Server} = wasm_tools_test:http_server(),
     Url = <<"http://127.0.0.1:", (integer_to_binary(Port))/binary, "/hello">>,
     Sig = {[string], {result, {record, [{<<"status">>, u16}, {<<"body">>, string}]},
                       string}},
@@ -169,7 +169,7 @@ network_reaches_only_its_grant(_) ->
                       #{timeout => 5000}),
     {ok, {ok, #{<<"status">> := 200, <<"body">> := <<"hello">>}}} =
         call(Granted, "http_client", <<"fetch">>, Sig, [Url]),
-    Server ! stop.
+    wasm_tools_test:stop_http_server(Server).
 
 env_is_only_what_is_given(_) ->
     Env = {[], {list, {tuple, [string, string]}}},
@@ -240,40 +240,4 @@ instance_call(Bin, Policy, Export, Sig, Args) ->
     end.
 
 fixture(Name) ->
-    Source = proplists:get_value(source, ?MODULE:module_info(compile)),
-    filename:join([filename:dirname(Source), "fixtures", "component",
-                   Name ++ ".component.wasm"]).
-
-%% A one-response HTTP/1.1 server on a free loopback port.
-http_server() ->
-    {ok, L} = gen_tcp:listen(0, [binary, {ip, {127, 0, 0, 1}}, {active, false},
-                                 {reuseaddr, true}]),
-    {ok, Port} = inet:port(L),
-    Pid = spawn(fun() -> serve(L) end),
-    ok = gen_tcp:controlling_process(L, Pid),
-    {Port, Pid}.
-
-serve(L) ->
-    case gen_tcp:accept(L, 100) of
-        {ok, S} ->
-            _ = read_request(S, <<>>),
-            ok = gen_tcp:send(S, <<"HTTP/1.1 200 OK\r\ncontent-length: 5\r\n"
-                                   "connection: close\r\n\r\nhello">>),
-            ok = gen_tcp:close(S),
-            serve(L);
-        {error, timeout} ->
-            receive stop -> gen_tcp:close(L)
-            after 0 -> serve(L)
-            end
-    end.
-
-read_request(S, Acc) ->
-    case binary:match(Acc, <<"\r\n\r\n">>) of
-        nomatch ->
-            case gen_tcp:recv(S, 0, 5000) of
-                {ok, Data} -> read_request(S, <<Acc/binary, Data/binary>>);
-                {error, _} -> Acc
-            end;
-        _ ->
-            Acc
-    end.
+    wasm_tools_test:fixture(Name).

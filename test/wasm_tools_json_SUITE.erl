@@ -362,8 +362,5 @@ valid(Json, Schema) ->
                      Error -> Error
                  end).
 
-%% The fixtures sit next to this suite's source, in the repository.
 fixture(Name) ->
-    Source = proplists:get_value(source, ?MODULE:module_info(compile)),
-    filename:join([filename:dirname(Source), "fixtures", "component",
-                   Name ++ ".component.wasm"]).
+    wasm_tools_test:fixture(Name).
