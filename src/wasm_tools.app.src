@@ -1,0 +1,19 @@
+{application, wasm_tools, [
+    {description, "Load WebAssembly components and call them as tools from Erlang, Elixir and MCP"},
+    %% The OTP application is `wasm_tools'; the Hex package is
+    %% `erlang_wasm_tools', so it is not mistaken for the Bytecode Alliance
+    %% wasm-tools CLI. Depend on it as {wasm_tools, {pkg, erlang_wasm_tools}}.
+    {pkg_name, erlang_wasm_tools},
+    {vsn, "0.1.0"},
+    {registered, []},
+    %% No `mod': nothing starts at boot. A process exists only for a component
+    %% you load, a registry you start, and the duration of a call.
+    %% `barrel_mcp' is optional: only `wasm_tools_mcp' calls it.
+    {applications, [kernel, stdlib, wasm, barrel_mcp]},
+    {optional_applications, [barrel_mcp]},
+    {env, []},
+    {modules, []},
+    {licenses, ["Apache-2.0"]},
+    {links, [{"GitHub", "https://github.com/benoitc/erlang_wasm_tools"}]},
+    {files, ["src", "rebar.config", "README.md", "LICENSE", "CHANGELOG.md", "docs"]}
+]}.
