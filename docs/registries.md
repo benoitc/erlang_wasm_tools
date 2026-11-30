@@ -78,12 +78,15 @@ as they take a component.
 
 <!-- check: run -->
 ```erlang
-maps:with([active, calls, ok, tools], wasm_tools:stats(Reg)).
-%% => #{active := 0, calls := 1, ok := 1, tools := 4}
+maps:with([calls, ok, tools], wasm_tools:stats(Reg)).
+%% => #{calls := 1, ok := 1, tools := 4}
 ```
 
-`stats/1` also has `rejected` (calls refused past `max_concurrency`) and
-`errors`, a count per error class.
+`stats/1` also has `active`, the calls whose process still runs, `rejected`
+(calls refused past `max_concurrency`) and `errors`, a count per error class. A
+call is counted in `calls` and `ok` before its answer reaches you, but it leaves
+`active` a moment after: its watchdog gives its slot back once the runner has
+exited.
 
 ## Remove
 
