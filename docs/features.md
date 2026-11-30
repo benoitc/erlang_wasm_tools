@@ -33,7 +33,6 @@ the test suites.
 | sockets without a grant | the interfaces link, every operation is refused |
 | stdout and stderr | discarded |
 | fuel, deadline, memory, call depth, host calls, heap, heap floor | supported, lowered per call |
-| a deadline or cancel during one step of erlang_wasm that does not yield | takes effect when that step ends: see the Python row below |
 | a refused memory grow reported as `memory_limit` | supported (erlang_wasm 0.15) |
 | the compiled tier | not used: finite fuel keeps the interpreter |
 
@@ -56,16 +55,22 @@ the test suites.
 Each was checked on 2026-11-30 by building the calculator WIT
 (`test/fixtures/component/calculator/wit/calculator.wit`) or by running the
 component as published, then inspecting, loading and calling it with
-wasm_tools 0.1.0 on erlang_wasm 0.15.0.
+wasm_tools 0.1.0 on erlang_wasm 0.15.1, under the default limits, on the machine
+of [Benchmarks](benchmarks.md). Times are for one caller; "the next ten" are the
+ten calls after the first.
 
 | toolchain | result |
 | --- | --- |
-| Rust, `cargo build --target wasm32-wasip2`, wit-bindgen 0.62 | works; a call takes about 0.2 ms ([Benchmarks](benchmarks.md)) |
-| Rust, `wasm32-unknown-unknown` and `wasm-tools component new` (wasm-tools 1.256.0) | works; same cost |
-| JavaScript, jco 1.42.0 with componentize-js 0.24.0 | works, correct answers, but about 19 s per call on erlang_wasm 0.15.0, spent linking the 11.4 MB component (the erlang_wasm bug of the Python row). With that bug fixed, a call takes 30 to 70 ms |
-| Python, componentize-py 0.25.1 | does not run on erlang_wasm 0.15.0: the 18 MB component loads in about 2 s, but its first call does not get past linking the component, for more than 30 minutes (an erlang_wasm bug, reported). With that bug fixed, a call takes about 0.1 s, under the default limits |
-| Wassette's `fetch-rs`, as published (18 MB debug build) | works unchanged with an `http` grant: fetches and converts HTML, a host not granted is refused; about 5 s per call |
-| Wassette's `get-weather-js`, `github-js` | do not load: they import `wasi:config/store` |
+| Rust, `cargo build --target wasm32-wasip2`, wit-bindgen 0.62 | works; a call of the calculator takes 0.25 ms (median of 200) |
+| Rust, `wasm32-unknown-unknown` and `wasm-tools component new` (wasm-tools 1.256.0) | works; a call of `multi_iface`'s `math_add` takes 0.31 ms (median of 200) |
+| JavaScript, jco 1.42.0 with componentize-js 0.24.0 | works: the 12.0 MB component loads in 3.5 s; its first call takes 63 ms, the next ten 25 to 34 ms |
+| Python, componentize-py 0.25.1 | works: the 18.3 MB component loads in 1.5 s; its first call takes 136 ms, the next ten 100 to 104 ms |
+| Wassette's `fetch-rs`, as published (18.1 MB debug build) | works unchanged with an `http` grant: it fetches and converts HTML in 116 ms the first time and 49 to 60 ms after; a host not granted is refused in 10 ms |
+| Wassette's `get-weather-js`, `github-js` | do not load: they import `wasi:config/store`, which erlang_wasm does not provide (checked on 0.15.0; 0.15.1 adds no such host) |
+
+Before 0.15.1, erlang_wasm took minutes to link a component that embeds an
+interpreter: on 0.15.0 the Python calculator never finished its first call and
+the JavaScript one took about 19 s per call. wasm_tools 0.1.0 requires 0.15.1.
 
 Same answers as another runtime: `wasm_tools_interop_SUITE` calls the test
 components in wasmtime 50.0.1 (`wasmtime run --invoke`) and compares, integers
