@@ -20,8 +20,9 @@ off for MCP, cuts for 0.1).
 Decisions taken by the maintainer:
 - Tool names are joined with `_` (`calculator_ops_add`).
 - Observability: an `observer` callback plus per-registry counters. No new dependency.
-- erlang_wasm changes land first (released in 0.15.0); wasm_tools 0.1 requires 0.15.1,
-  which also fixes the component linker for components that embed an interpreter.
+- erlang_wasm changes land first (released in 0.15.0). wasm_tools runs on
+  erlang_wasm 0.15.1 or 0.16 (`>= 0.15.1 and < 0.17.0`); 0.15.1 fixes the
+  component linker for components that embed an interpreter.
 
 ## 1. Starting point
 
@@ -234,8 +235,9 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   destroy, reply. The watchdog tells the caller why a runner died (deadline, heap limit,
   owner gone).
 - **Cost**: two spawns (a few microseconds) on top of instantiate and call (a WASI 0.2
-  component cold run is about 810 us today). The benchmarks measure it against direct
-  erlang_wasm use; pooling or snapshots only if the numbers ask for it.
+  component cold run was about 810 us on erlang_wasm 0.14.0, when this was written).
+  [Benchmarks](benchmarks.md) measures it against direct erlang_wasm use; pooling or
+  snapshots only if the numbers ask for it.
 - **Admission**: a registry call checks out the tool from the registry process (one
   message), which counts active calls against `max_concurrency` and refuses with
   `class := overloaded`; the slot is released when the runner ends or its caller dies.
@@ -373,11 +375,13 @@ barrel_mcp, released as 4.9.0 before the MCP phase:
   {applications, [kernel, stdlib, wasm, barrel_mcp]}, {optional_applications,
   [barrel_mcp]}, ...]}`, the pattern erlang_wasm already uses (`{pkg_name, erlang_wasm}`,
   optional `common_test`, and `{h1, ..., {pkg, erlang_h1}}` in its deps).
-- `rebar.config`: `{deps, [{wasm, "~> 0.15.1", {pkg, erlang_wasm}}]}`; barrel_mcp
-  (`~> 4.9`) only in the `test` profile. rebar3_hex publishes default-profile deps
-  only, so the package requires erlang_wasm alone. `wasm_tools_mcp` makes only remote calls (no include, no
-  behaviour), so it compiles without barrel_mcp; xref and dialyzer see it through the
-  test profile.
+- `rebar.config`: `{deps, [{wasm, ">= 0.15.1 and < 0.17.0", {pkg, erlang_wasm}}]}`:
+  the floor is the release with the linker fix, and the next 0.x minor release
+  stays out until it is tried, as one may change the API. barrel_mcp (`~> 4.9`)
+  only in the `test` profile. rebar3_hex publishes default-profile deps only, so
+  the package requires erlang_wasm alone. `wasm_tools_mcp` makes only remote
+  calls (no include, no behaviour), so it compiles without barrel_mcp; xref and
+  dialyzer see it through the test profile.
 - Users: rebar3 `{wasm_tools, "~> 0.1", {pkg, erlang_wasm_tools}}`, plus `barrel_mcp`
   for MCP; mix `{:wasm_tools, "~> 0.1", hex: :erlang_wasm_tools}`.
 - OTP 29 or later (erlang_wasm's minimum). License Apache-2.0, like erlang_wasm.
@@ -465,7 +469,8 @@ CONTRIBUTING; [Features](features.md) with the tested toolchains and the support
   an encoded WIT package (`wasm-tools component wit wit/ --wasm`). So most components
   carry no guest docs, and descriptions come from the application's metadata, which is
   also the safe default for MCP.
-- A WASI 0.2 component costs about 810 us per cold call; if that is too slow for a use,
+- A WASI 0.2 component cost about 810 us per cold call on erlang_wasm 0.14.0
+  ([Benchmarks](benchmarks.md) has today's figures); if that is too slow for a use,
   snapshots or reuse come later, after measurement.
 - The module cache allows 50 loads per second per node; holders keep loads at one per
   component, and the lifecycle guide makes the owner explicit.
