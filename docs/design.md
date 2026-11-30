@@ -117,8 +117,9 @@ Main decisions:
    is dropped by the alias; a runner crash never sends an exit signal to the caller.
    The runner traps exits, so a helper process linked to it (an HTTP connection that
    the server closed, see E7) cannot kill the call; the deadline and a cancel use
-   `kill`, which no process can trap. JSON conversion runs in the runner, so a huge
-   argument is bounded by its heap limit.
+   `kill`, which no process can trap. MCP's JSON conversion runs in the MCP handler,
+   whose input barrel_mcp has already bounded; what the guest returns is bounded by the
+   runner's heap limit before it is converted.
 3. **Registries are optional gen_servers you supervise.** They hold named tools, their
    holders, admission (`max_concurrency`) and counters. No global or default registry.
 4. **Types come from the component.** The application never writes descriptors for a
@@ -310,10 +311,11 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   needs a namespace and is owned by the caller.
 - A name held by anyone else is refused, never overwritten (B1). Only our own entries are
   ever unregistered.
-- Each tool carries `{Target, Name}` as tool data (B5); the handler resolves it at call
-  time and fails closed if the tool is gone.
-- The handler converts JSON in the runner, waits in a selective receive on its result,
-  `{cancel, ReqId}` and its own death, and answers
+- Each tool carries a small reference as tool data (B5): `{registry, Pid, Name}`, or
+  for a component registered directly the pid of its holder, which hands out the
+  component; the handler resolves it at call time and fails closed if it is gone.
+- The handler converts the JSON arguments, starts the call, waits for its result while
+  watching for `{cancel, ReqId}` (and stops the call at once on it), and answers
   `{structured, #{<<"result">> => V}, [Text]}`, or `{tool_error, [Text]}` for a WIT
   `err`, an argument error, a trap, an exhausted limit or a timeout.
 - Definitions: input and output schemas from section 5; `title` and `description` from

@@ -32,7 +32,8 @@ stream, a future or an error context.
 
 -include_lib("kernel/include/file.hrl").
 
--export([inspect/1, load/2, unload/1, rehold/2, base_name/1, is_component/1,
+-export([inspect/1, load/2, unload/1, rehold/2, base_name/1, select/3, is_component/1,
+         from_holder/1,
          holder/1, digest/1,
          defs/1, def/2,
          tool/3, policy/1, observer/1]).
@@ -137,12 +138,14 @@ load_checked(Source, Opts, Policy, Host, Observer) ->
                     Owner = maps:get(owner, Opts, self()),
                     case start_holder(Prepared, Owner) of
                         {ok, Holder} ->
-                            {ok, #{'$wasm_tools' => component, digest => Digest,
-                                   size => Size, prepared => Prepared,
-                                   defs => defs_of(Exports, Meta),
-                                   imports => Imports, policy => Policy,
-                                   host => Host, holder => Holder,
-                                   observer => Observer}};
+                            C = #{'$wasm_tools' => component, digest => Digest,
+                                  size => Size, prepared => Prepared,
+                                  defs => defs_of(Exports, Meta),
+                                  imports => Imports, policy => Policy,
+                                  host => Host, holder => Holder,
+                                  observer => Observer},
+                            Holder ! {component, C},
+                            {ok, C};
                         {error, _} = E ->
                             E
                     end;
@@ -172,8 +175,12 @@ rehold(#{holder := Holder, prepared := Prepared} = C, Owner) ->
     case is_process_alive(Holder) of
         true ->
             case start_holder(Prepared, Owner) of
-                {ok, New} -> {ok, C#{holder := New}};
-                {error, _} = E -> E
+                {ok, New} ->
+                    Held = C#{holder := New},
+                    New ! {component, Held},
+                    {ok, Held};
+                {error, _} = E ->
+                    E
             end;
         false ->
             {error, err(link, unloaded, <<"the component was unloaded">>, #{})}
@@ -191,6 +198,23 @@ base_name(Def) ->
 -spec is_component(term()) -> boolean().
 is_component(#{'$wasm_tools' := component}) -> true;
 is_component(_) -> false.
+
+-doc """
+The component a holder keeps, so that a small reference (its pid) can stand
+for the whole component, as MCP's tool data does. `unloaded` once the holder
+has stopped.
+""".
+-spec from_holder(pid()) -> {ok, component()} | {error, error()}.
+from_holder(Holder) when is_pid(Holder) ->
+    Ref = monitor(process, Holder),
+    Holder ! {get, self(), Ref},
+    receive
+        {Ref, C} ->
+            erlang:demonitor(Ref, [flush]),
+            {ok, C};
+        {'DOWN', Ref, process, Holder, _} ->
+            {error, err(link, unloaded, <<"the component was unloaded">>, #{})}
+    end.
 
 -spec holder(component()) -> pid().
 holder(#{holder := H}) -> H.
@@ -398,19 +422,89 @@ holder(Prepared, Owner, Loader) ->
     case wasm_component:hold(Prepared) of
         ok ->
             Loader ! {self(), held},
-            hold(OwnerRef);
+            %% The loader sends the component once it is built; until then,
+            %% a request for it waits in the mailbox.
+            receive
+                {component, C} -> hold(OwnerRef, C);
+                {stop, _From} -> ok;
+                {'DOWN', OwnerRef, process, _, _} -> ok
+            end;
         {error, E} ->
             exit({hold_failed, E})
     end.
 
-hold(OwnerRef) ->
+hold(OwnerRef, C) ->
     receive
+        {get, From, Ref} -> From ! {Ref, C}, hold(OwnerRef, C);
         {stop, _From} -> ok;
         {'DOWN', OwnerRef, process, _, _} -> ok;
-        _ -> hold(OwnerRef)
+        _ -> hold(OwnerRef, C)
     end.
 
 %%% ---------------------------------------------------------------- names ---
+
+-doc """
+The exports picked (`all` callable ones, or a list of export or tool names),
+each with the name it gets under `Namespace` (`undefined` for none): the base
+name prefixed with `Namespace_`. Names are computed among the exports picked;
+two with the same name, or one with no valid name, are a `name_conflict`.
+""".
+-spec select(component(), all | [binary()], binary() | undefined) ->
+          {ok, [{binary(), def()}]} | {error, error()}.
+select(Component, Exports, Namespace) ->
+    case selected(Component, Exports) of
+        {ok, Defs} -> named(Defs, Namespace);
+        {error, _} = E -> E
+    end.
+
+selected(Component, all) ->
+    {ok, [D || #{callable := true} = D <- defs(Component)]};
+selected(Component, Exports) when is_list(Exports), Exports =/= [] ->
+    lists:foldr(
+      fun(_, {error, _} = E) -> E;
+         (Name, {ok, Acc}) ->
+              case def(Component, Name) of
+                  {ok, #{callable := true} = D} -> {ok, [D | Acc]};
+                  {ok, #{callable := {false, Why}, export := Export}} ->
+                      {error, err(invalid, not_callable, <<"this export cannot be a tool">>,
+                                  #{export => Export, reason => Why})};
+                  {error, _} = E -> E
+              end
+      end, {ok, []}, Exports);
+selected(_Component, Other) ->
+    {error, err(invalid, bad_option, <<"exports is a non-empty list of export or tool names">>,
+                #{got => Other})}.
+
+named(Defs, NS) ->
+    Named = [{full_name(NS, tool_name(D)), D} || D <- Defs],
+    Names = [N || {N, _} <- Named],
+    Bad = [D || {undefined, D} <- Named],
+    Dups = lists:usort(Names -- lists:usort(Names)),
+    if
+        Bad =/= [] ->
+            {error, err(invalid, name_conflict, <<"an export has no valid tool name">>,
+                        #{exports => [E || #{export := E} <- Bad]})};
+        Dups =/= [] ->
+            {error, err(invalid, name_conflict,
+                        <<"two exports picked have the same tool name; pick one with exports">>,
+                        #{names => Dups})};
+        true ->
+            {ok, [{N, D#{name := N}} || {N, D} <- Named]}
+    end.
+
+full_name(_NS, undefined) ->
+    undefined;
+full_name(undefined, Base) ->
+    Base;
+full_name(NS, Base) when is_binary(NS) ->
+    Name = <<NS/binary, "_", Base/binary>>,
+    case re:run(Name, ?NAME_RE, [{capture, none}]) of
+        match -> Name;
+        nomatch -> undefined
+    end;
+full_name(_NS, _Base) ->
+    undefined.
+
 
 defs_of(Exports, Meta) ->
     Named = [{tool_name(E), E} || E <- Exports],

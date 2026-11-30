@@ -38,6 +38,7 @@ single component, call it directly (`wasm_tools:call/3`).
 
 -export([start_link/1, child_spec/1, stop/1]).
 -export([add/3, remove/2, remove/3, list/1, describe/2, checkout/2, stats/1]).
+-export([mcp_register/3, mcp_unregister/2]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
 
 -export_type([registry/0, opts/0]).
@@ -46,7 +47,6 @@ single component, call it directly (`wasm_tools:call/3`).
 -type opts() :: #{name => atom(), max_concurrency => pos_integer() | infinity,
                   observer => wasm_tools_call:observer()}.
 
--define(NAME_RE, "^[A-Za-z0-9_-]{1,64}$").
 %% Counter indices.
 -define(CALLS, 1).
 -define(OK, 2).
@@ -110,6 +110,18 @@ checkout(Registry, Name) ->
 stats(Registry) ->
     gen_server:call(Registry, stats).
 
+-doc false.
+%% Register tools with barrel_mcp from inside the registry, so it owns them.
+-spec mcp_register(registry(), all | [binary()], atom() | binary() | undefined) ->
+          {ok, wasm_tools_mcp:exposed()} | {error, map()}.
+mcp_register(Registry, Which, Scope) ->
+    gen_server:call(Registry, {mcp_register, Which, Scope}, infinity).
+
+-doc false.
+-spec mcp_unregister(registry(), [binary()]) -> ok.
+mcp_unregister(Registry, Names) ->
+    gen_server:call(Registry, {mcp_unregister, Names}, infinity).
+
 %%% ------------------------------------------------------------ gen_server ---
 
 init(Opts) ->
@@ -118,7 +130,7 @@ init(Opts) ->
     {ok, #{tools => #{}, holders => #{}, slots => #{},
            max => maps:get(max_concurrency, Opts, infinity),
            user_observer => maps:get(observer, Opts, undefined),
-           counters => Counters}}.
+           counters => Counters, mcp => #{}}}.
 
 handle_call({add, Component, Opts}, _From, State) ->
     case add_tools(Component, Opts, State) of
@@ -139,6 +151,29 @@ handle_call({checkout, Name}, {Caller, _}, State) ->
     checkout_tool(Name, Caller, State);
 handle_call(stats, _From, State) ->
     {reply, stats_of(State), State};
+handle_call({mcp_register, Which, Scope}, _From, #{tools := Tools, mcp := Mcp} = State) ->
+    Names = case Which of
+                all -> lists:sort(maps:keys(Tools));
+                _ -> Which
+            end,
+    case [N || N <- Names, not maps:is_key(N, Tools)] of
+        [] ->
+            Infos = [{N, Def, wasm_tools_component:policy(C), {registry, self(), N}}
+                     || N <- Names, #{def := Def, component := C} <- [maps:get(N, Tools)]],
+            case wasm_tools_mcp:register_owned(Infos, Scope) of
+                {ok, Registered} ->
+                    Exposed = #{names => Registered, owner => self(), registry => self(),
+                                scope => Scope},
+                    {reply, {ok, Exposed},
+                     State#{mcp := maps:merge(Mcp, maps:from_keys(Registered, Scope))}};
+                {error, _} = E ->
+                    {reply, E, State}
+            end;
+        [Unknown | _] ->
+            {reply, {error, unknown_tool(Unknown)}, State}
+    end;
+handle_call({mcp_unregister, Names}, _From, State) ->
+    {reply, ok, mcp_drop(Names, State)};
 handle_call(_Other, _From, State) ->
     {reply, {error, unknown_call}, State}.
 
@@ -171,10 +206,10 @@ terminate(_Reason, #{holders := Holders}) ->
 
 add_tools(Component, Opts, #{tools := Tools, holders := Holders} = State) ->
     NS = maps:get(namespace, Opts, undefined),
-    case selected(Component, maps:get(exports, Opts, all)) of
-        {ok, Defs} ->
-            case names(Defs, NS, Tools) of
-                {ok, Named} ->
+    case wasm_tools_component:select(Component, maps:get(exports, Opts, all), NS) of
+        {ok, Named} ->
+            case [N || {N, _} <- Named, maps:is_key(N, Tools)] of
+                [] ->
                     case wasm_tools_component:rehold(Component, self()) of
                         {ok, Held} ->
                             Key = wasm_tools_component:holder(Held),
@@ -190,73 +225,22 @@ add_tools(Component, Opts, #{tools := Tools, holders := Holders} = State) ->
                         {error, _} = E ->
                             E
                     end;
-                {error, _} = E ->
-                    E
+                Taken ->
+                    {error, #{class => invalid, kind => name_conflict,
+                              msg => <<"a tool of that name is already in the registry">>,
+                              ctx => #{names => Taken}}}
             end;
         {error, _} = E ->
             E
     end.
 
-selected(Component, all) ->
-    {ok, [D || #{callable := true} = D <- wasm_tools_component:defs(Component)]};
-selected(Component, Exports) when is_list(Exports), Exports =/= [] ->
-    lists:foldr(
-      fun(_, {error, _} = E) -> E;
-         (Name, {ok, Acc}) ->
-              case wasm_tools_component:def(Component, Name) of
-                  {ok, #{callable := true} = D} -> {ok, [D | Acc]};
-                  {ok, #{callable := {false, Why}, export := Export}} ->
-                      {error, #{class => invalid, kind => not_callable,
-                                msg => <<"this export cannot be a tool">>,
-                                ctx => #{export => Export, reason => Why}}};
-                  {error, _} = E -> E
-              end
-      end, {ok, []}, Exports);
-selected(_Component, Other) ->
-    {error, #{class => invalid, kind => bad_option,
-              msg => <<"exports is a non-empty list of export or tool names">>,
-              ctx => #{got => Other}}}.
-
-names(Defs, NS, Tools) ->
-    Named = [{full_name(NS, wasm_tools_component:base_name(D)), D} || D <- Defs],
-    Names = [N || {N, _} <- Named],
-    Bad = [D || {undefined, D} <- Named],
-    Dups = lists:usort(Names -- lists:usort(Names)),
-    Taken = [N || N <- Names, maps:is_key(N, Tools)],
-    if
-        Bad =/= [] ->
-            {error, conflict(<<"an export has no valid tool name">>,
-                             #{exports => [E || #{export := E} <- Bad]})};
-        Dups =/= [] ->
-            {error, conflict(<<"two exports picked have the same tool name; "
-                               "pick one with exports">>, #{names => Dups})};
-        Taken =/= [] ->
-            {error, conflict(<<"a tool of that name is already in the registry">>,
-                             #{names => Taken})};
-        true ->
-            {ok, Named}
-    end.
-
-full_name(_NS, undefined) ->
-    undefined;
-full_name(undefined, Base) ->
-    Base;
-full_name(NS, Base) when is_binary(NS) ->
-    Name = <<NS/binary, "_", Base/binary>>,
-    case re:run(Name, ?NAME_RE, [{capture, none}]) of
-        match -> Name;
-        nomatch -> undefined
-    end;
-full_name(_NS, _Base) ->
-    undefined.
-
-conflict(Msg, Ctx) ->
-    #{class => invalid, kind => name_conflict, msg => Msg, ctx => Ctx}.
-
 %%% --------------------------------------------------------------- remove ---
 
-remove_tools(Names, Opts, #{tools := Tools, holders := Holders, slots := Slots} = State) ->
+remove_tools(Names, Opts, State0) ->
+    #{tools := Tools} = State0,
     Gone = [N || N <- Names, maps:is_key(N, Tools)],
+    %% Out of MCP first, so a client never lists a tool that is no longer here.
+    #{holders := Holders, slots := Slots} = State = mcp_drop(Gone, State0),
     case maps:get(kill, Opts, false) of
         true ->
             _ = [W ! {kill, removed}
@@ -274,6 +258,14 @@ remove_tools(Names, Opts, #{tools := Tools, holders := Holders, slots := Slots} 
                          end
                  end, Holders),
     State#{tools := Tools1, holders := Holders1}.
+
+mcp_drop(Names, #{mcp := Mcp} = State) ->
+    case [{N, maps:get(N, Mcp)} || N <- Names, maps:is_key(N, Mcp)] of
+        [] -> State;
+        Registered ->
+            ok = wasm_tools_mcp:unregister_owned(Registered, self()),
+            State#{mcp := maps:without([N || {N, _} <- Registered], Mcp)}
+    end.
 
 %%% ------------------------------------------------------------- checkout ---
 
