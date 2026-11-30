@@ -7,8 +7,8 @@ through `barrel_mcp`. Read it before you change the architecture or the public A
 to know why a choice was made. It was written before any code, on 2026-11-29, and
 approved as the plan for the first release; it now holds the decisions and their
 reasons. What erlang_wasm and barrel_mcp offered on that date, and the phased plan
-that built 0.1.0, are kept as written in the 2026-11-29 proposal,
-`docs/history/2026-11-29-proposal.md`. Where the code later departs from this page,
+that built 0.1.0, are kept as written in [the 2026-11-29 proposal](history/2026-11-29-proposal.md).
+Where the code later departs from this page,
 the code and its guides win, and this page should be updated.
 
 Sources: erlang_wasm 0.14.0 (main at f47af10), barrel_mcp 4.8.1 (main at 1eec6e3),
@@ -26,7 +26,7 @@ Decisions taken by the maintainer:
 ## 1. Starting point
 
 What erlang_wasm 0.14.0 and barrel_mcp 4.8.1 offered on 2026-11-29, verified in
-their source, is in the proposal as written (`docs/history/2026-11-29-proposal.md`).
+their source, is in [the proposal as written](history/2026-11-29-proposal.md).
 Section 10 lists the gaps wasm_tools needed closed; erlang_wasm 0.15.0 and
 barrel_mcp 4.9.0 closed them.
 
@@ -254,7 +254,7 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   10k host calls). Finite fuel keeps the interpreter; the compiled tier comes later with
   the deadline as its bound. wasm_tools adds one limit of its own, `min_heap_words`
   (16384 words by default): the heap a call's process starts with, which measured as
-  most of the cost of a fresh process (`docs/benchmarks.md`).
+  most of the cost of a fresh process ([Benchmarks](benchmarks.md)).
 - Nothing is granted unless named: `filesystem` mounts (read-only unless `read_write`);
   `env` values given explicitly, never the node's; `network`, an erlang_wasm grant passed
   through for wasi:sockets; `http`, a host-name allow-list (exact or `*.` suffix) on its
@@ -320,8 +320,8 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
 ## 10. Required changes upstream
 
 What wasm_tools needed from erlang_wasm and barrel_mcp, and why. Each change went
-upstream as one commit with its tests and docs; how they were planned is in the
-proposal as written (`docs/history/2026-11-29-proposal.md`).
+upstream as one commit with its tests and docs; how they were planned is in
+[the proposal as written](history/2026-11-29-proposal.md).
 
 erlang_wasm, released as 0.15.0:
 - **E1** `wasm_component:describe/1` (bytes or prepared): exports with qualified name,
@@ -406,8 +406,8 @@ about 700 in erlang_wasm, about 200 in barrel_mcp, tests excluded.
 
 ## 13. After 0.1
 
-How 0.1.0 was planned and built, in phases, is in the proposal as written
-(`docs/history/2026-11-29-proposal.md`). Left for later, not 0.1: snapshots for
+How 0.1.0 was planned and built, in phases, is in
+[the proposal as written](history/2026-11-29-proposal.md). Left for later, not 0.1: snapshots for
 components with heavy initialisation; stateful tools on `wasm_actor`; scripts and core
 modules with an explicit descriptor interface (same schema and codec); async and stream
 exports; a bounded call queue; a JSON manifest; `wasi:config`; OCI and remote loaders; a
@@ -435,7 +435,7 @@ default, behind a scope); the compiled tier.
 - Benchmarks (CT group `bench`, as in erlang_wasm): inspect, load, instantiate, call
   latency (wasm_tools against prepared plus instantiate, call, destroy, in-process and
   spawned), throughput at several concurrencies, memory per call, MCP adapter overhead,
-  cold and warm. Results with machine and OTP version in `docs/benchmarks.md`.
+  cold and warm. Results with machine and OTP version in [Benchmarks](benchmarks.md).
 
 ## 15. Documentation plan
 
@@ -445,7 +445,7 @@ JavaScript marked tested or not); call one component; manage many with registrie
 in your supervision tree; Elixir; expose through MCP; capabilities and security; host
 interfaces; lifecycle and ownership; observability; JSON mapping reference; when to use
 wasm_tools instead of erlang_wasm directly; architecture and a map of where things are;
-CONTRIBUTING; `features.md` with the tested toolchains and the support matrix.
+CONTRIBUTING; [Features](features.md) with the tested toolchains and the support matrix.
 
 ## Verification
 
