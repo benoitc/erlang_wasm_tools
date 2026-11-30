@@ -20,9 +20,9 @@ off for MCP, cuts for 0.1).
 Decisions taken by the maintainer:
 - Tool names are joined with `_` (`calculator_ops_add`).
 - Observability: an `observer` callback plus per-registry counters. No new dependency.
-- erlang_wasm changes land first (released in 0.15.0); wasm_tools 0.1 requires 0.15.1,
-  which also fixes the component linker for components that embed an interpreter,
-  and 0.1.1 also accepts 0.16 (`>= 0.15.1 and < 0.17.0`).
+- erlang_wasm changes land first (released in 0.15.0). wasm_tools runs on
+  erlang_wasm 0.15.1 or 0.16 (`>= 0.15.1 and < 0.17.0`); 0.15.1 fixes the
+  component linker for components that embed an interpreter.
 
 ## 1. Starting point
 
