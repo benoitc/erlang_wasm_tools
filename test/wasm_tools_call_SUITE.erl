@@ -4,8 +4,9 @@ One call in a runner process (`wasm_tools_call`): results, arguments, limits,
 the deadline, cancel, and what happens when the caller, the registry or the
 runner goes away.
 
-The tools are written by hand here, from each fixture's WIT, because reading
-them from the component needs erlang_wasm's `describe/1`. `custom_host` lets a
+The tools are written by hand here, from each fixture's WIT, so the cases
+drive `wasm_tools_call` alone, without loading a component through
+`wasm_tools_component`. `custom_host` lets a
 test reach into a running call: its `run` export calls the host's `kv.get`,
 which runs in the runner, so the host function can report the runner's pid
 and then block, as a slow call would.
