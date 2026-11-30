@@ -50,7 +50,7 @@ caller, the runner or the watchdog, so it must be quick; an exception in it is
 caught and logged once.
 """.
 
--export([call/3, start/3, await/2, cancel/1]).
+-export([call/3, start/3, await/2, cancel/1, check/2]).
 
 -export_type([tool/0, job/0, opts/0, observer/0, error/0]).
 
@@ -165,6 +165,14 @@ flush(Alias) ->
     end.
 
 %%% --------------------------------------------------------------- caller ---
+
+-doc "Check arguments as `start/3` does, without starting the call.".
+-spec check(tool(), #{binary() => term()} | term()) -> ok | {error, error()}.
+check(Tool, Args) ->
+    case checked_args(Tool, Args) of
+        {ok, _} -> ok;
+        {error, _} = E -> E
+    end.
 
 %% The arguments in order, each checked against its type as erlang_wasm will
 %% check it before lowering it, so a bad one is refused before anything is

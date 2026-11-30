@@ -218,13 +218,16 @@ Naming depends only on the export:
 - a world export `add` is `add`; an interface export `example:calc/ops@1.0.0#add` is
   `ops_add` (interface local name, `_`, function; package and version dropped);
 - a registry namespace prefixes it: `calculator_add`, `calculator_ops_add`;
-- a conflict (two `ops` interfaces, two versions, a name already in the registry) refuses
-  the `load` or `add` with `kind := name_conflict`; select with `exports` on `add`. No
-  silent suffix, no overwrite;
+- exports whose names collide (two `ops` interfaces, two versions) get no name: `load`
+  still succeeds, a native call reaches them by their full export name, and a registry
+  or MCP names them among the exports selected with `exports` on `add`, where a name
+  that still collides, or is already in the registry, refuses the `add` with
+  `kind := name_conflict`. No silent suffix, no overwrite;
 - names must match `^[A-Za-z0-9_-]{1,64}$`, which every LLM provider accepts;
 - not callable in 0.1: resource constructors, methods and statics (a handle dies with the
-  per-call instance), and signatures with `own`, `borrow`, `stream`, `future` or
-  `error-context`. `inspect` lists them with `callable => {false, Reason}`.
+  per-call instance), async functions, and signatures with `own`, `borrow`, `stream`,
+  `future` or `error-context`. `inspect` lists them with `callable => {false, Reason}`,
+  and `load` keeps them listed rather than refusing the component.
 
 JSON mapping (`wasm_tools_json`, JSON Schema 2020-12):
 

@@ -1,0 +1,325 @@
+-module(wasm_tools_SUITE).
+-moduledoc """
+The public API on one component at a time: inspect, load, call, unload.
+
+These are the calls a developer makes first: no registry, no MCP, nothing
+started but the `wasm_tools` application.
+""".
+
+-include_lib("common_test/include/ct.hrl").
+-include_lib("stdlib/include/assert.hrl").
+
+-export([all/0, groups/0, init_per_suite/1, end_per_suite/1]).
+-export([inspect_without_running/1, inspect_names/1, inspect_imports/1,
+         inspect_refuses_what_is_not_a_component/1, load_and_call/1,
+         complex_types/1, interface_exports/1, name_conflict/1,
+         not_callable/1, unknown_tool/1, unload/1, owner_exit_unloads/1,
+         owner_option/1, value_moves_between_processes/1, digest/1,
+         too_large/1, bad_sources/1, missing_import/1, host_interface/1,
+         wasi_imports_link/1, describe_and_list/1, schemas/1, check/1,
+         capabilities_and_limits/1, start_await_cancel/1, observers/1,
+         isolation/1]).
+
+all() ->
+    [{group, inspect}, {group, load}, {group, call}].
+
+groups() ->
+    [{inspect, [parallel],
+      [inspect_without_running, inspect_names, inspect_imports,
+       inspect_refuses_what_is_not_a_component]},
+     {load, [],
+      [load_and_call, unload, owner_exit_unloads, owner_option,
+       value_moves_between_processes, digest, too_large, bad_sources,
+       missing_import, host_interface, wasi_imports_link]},
+     {call, [],
+      [complex_types, interface_exports, name_conflict, not_callable, unknown_tool,
+       describe_and_list, schemas, check, capabilities_and_limits,
+       start_await_cancel, observers, isolation]}].
+
+init_per_suite(Config) ->
+    {ok, _} = application:ensure_all_started(wasm_tools),
+    Config.
+
+end_per_suite(_Config) ->
+    ok.
+
+%%% -------------------------------------------------------------- inspect ---
+
+inspect_without_running(_) ->
+    {ok, #{digest := Digest, size := Size, exports := Exports, imports := []}} =
+        wasm_tools:inspect(fixture("calculator")),
+    ?assertEqual(64, byte_size(Digest)),
+    ?assert(Size > 0),
+    ?assertEqual([<<"add">>, <<"multiply">>], [N || #{name := N} <- Exports]),
+    [#{params := [{<<"a">>, s32}, {<<"b">>, s32}], result := s32, callable := true} | _] =
+        Exports.
+
+inspect_names(_) ->
+    {ok, #{exports := Multi}} = wasm_tools:inspect(fixture("multi_iface")),
+    ?assertEqual([<<"version">>, <<"math_add">>, <<"math_negate">>, <<"text_upper">>,
+                  <<"text_length">>], [N || #{name := N} <- Multi]),
+    %% Two interfaces both named `ops': neither gets a name of its own.
+    {ok, #{exports := Conflict}} = wasm_tools:inspect(fixture("iface_conflict")),
+    ?assertEqual([undefined, undefined], [N || #{name := N} <- Conflict]),
+    ?assertEqual([<<"example:alpha/ops@1.0.0#run">>, <<"example:beta/ops@1.0.0#run">>],
+                 [E || #{export := E} <- Conflict]),
+    {ok, #{exports := Counter}} = wasm_tools:inspect(fixture("erlang_wasm/counter")),
+    ?assertEqual([{false, resource}, {false, resource}, {false, resource},
+                  {false, handle}], [C || #{callable := C} <- Counter]),
+    {ok, #{exports := Async}} = wasm_tools:inspect(fixture("erlang_wasm/asyncval")),
+    ?assert(lists:all(fun(#{callable := C}) -> C =:= {false, async} end, Async)).
+
+inspect_imports(_) ->
+    {ok, #{imports := Http}} = wasm_tools:inspect(fixture("http_client")),
+    ?assertEqual([wasi], lists:usort([P || #{provider := P} <- Http])),
+    {ok, #{imports := [Kv]}} = wasm_tools:inspect(fixture("custom_host")),
+    #{interface := <<"example:app/kv">>, funcs := [<<"get">>, <<"put">>],
+      provider := application} = Kv.
+
+inspect_refuses_what_is_not_a_component(_) ->
+    {error, #{class := invalid, kind := not_a_component}} =
+        wasm_tools:inspect({binary, <<0, 97, 115, 109, 1, 0, 0, 0>>}),
+    {error, #{class := invalid, kind := not_wasm}} =
+        wasm_tools:inspect({binary, <<"hello">>}).
+
+%%% ----------------------------------------------------------------- load ---
+
+load_and_call(_) ->
+    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {ok, 42} = wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 20, <<"b">> => 22}),
+    {ok, 42} = wasm_tools:call(Calc, <<"multiply">>, #{<<"a">> => 6, <<"b">> => 7}),
+    {error, #{class := argument, ctx := #{path := [<<"a">>]}}} =
+        wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 1 bsl 40, <<"b">> => 1}),
+    ok = wasm_tools:unload(Calc).
+
+unload(_) ->
+    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    Holder = wasm_tools_component:holder(Calc),
+    ok = wasm_tools:unload(Calc),
+    ?assertNot(is_process_alive(Holder)),
+    {error, #{class := link, kind := unloaded}} =
+        wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => 2}),
+    %% Unloading twice is fine.
+    ok = wasm_tools:unload(Calc).
+
+owner_exit_unloads(_) ->
+    Self = self(),
+    Owner = spawn(fun() ->
+                          {ok, C} = wasm_tools:load(fixture("calculator")),
+                          Self ! {loaded, C},
+                          receive stop -> ok end
+                  end),
+    Calc = receive {loaded, C} -> C after 5000 -> ct:fail(no_load) end,
+    {ok, 3} = wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => 2}),
+    Holder = wasm_tools_component:holder(Calc),
+    Ref = monitor(process, Holder),
+    Owner ! stop,
+    receive {'DOWN', Ref, process, Holder, _} -> ok after 2000 -> ct:fail(holder_alive) end,
+    {error, #{kind := unloaded}} = wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => 2}).
+
+owner_option(_) ->
+    Keeper = spawn(fun() -> receive stop -> ok end end),
+    Self = self(),
+    Loader = spawn(fun() ->
+                           Self ! {loaded, wasm_tools:load(fixture("calculator"),
+                                                           #{owner => Keeper})}
+                   end),
+    {ok, Calc} = receive {loaded, R} -> R after 5000 -> ct:fail(no_load) end,
+    false = is_process_alive(Loader),
+    %% The loader is gone; the owner it named keeps the component.
+    {ok, 3} = wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => 2}),
+    Keeper ! stop,
+    wait_dead(wasm_tools_component:holder(Calc)).
+
+value_moves_between_processes(_) ->
+    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    Self = self(),
+    _ = spawn(fun() -> Self ! {r, wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 2,
+                                                                     <<"b">> => 3})}
+              end),
+    {ok, 5} = receive {r, R} -> R after 5000 -> ct:fail(no_answer) end,
+    ok = wasm_tools:unload(Calc).
+
+digest(_) ->
+    {ok, #{digest := Digest}} = wasm_tools:inspect(fixture("calculator")),
+    {ok, C} = wasm_tools:load(fixture("calculator"), #{sha256 => string:uppercase(Digest)}),
+    ok = wasm_tools:unload(C),
+    {error, #{class := invalid, kind := digest_mismatch}} =
+        wasm_tools:load(fixture("calculator"), #{sha256 => binary:copy(<<"0">>, 64)}).
+
+too_large(_) ->
+    {error, #{class := invalid, kind := too_large}} =
+        wasm_tools:load(fixture("calculator"), #{max_bytes => 100}),
+    {error, #{class := invalid, kind := too_large}} =
+        wasm_tools:inspect({binary, binary:copy(<<0>>, 65 * 1024 * 1024)}).
+
+%% Wrong shapes on purpose: they come back as errors, not crashes.
+-dialyzer({nowarn_function, [bad_sources/1, unknown_tool/1]}).
+bad_sources(_) ->
+    {error, #{class := invalid, kind := unreadable}} =
+        wasm_tools:load({file, "/nonexistent/x.wasm"}),
+    {error, #{class := invalid, kind := bad_source}} = wasm_tools:load("calculator.wasm"),
+    {error, #{class := invalid, kind := bad_option}} =
+        wasm_tools:load(fixture("calculator"), [{sha256, <<"x">>}]).
+
+missing_import(_) ->
+    {error, #{class := link, kind := missing_import,
+              ctx := #{missing := [{<<"example:app/kv">>, <<"get">>},
+                                   {<<"example:app/kv">>, <<"put">>}]}}} =
+        wasm_tools:load(fixture("custom_host")).
+
+host_interface(_) ->
+    Kv = fun(<<"get">>, [K], #{context := #{tenant := T}}) -> {some, <<T/binary, ":", K/binary>>};
+            (<<"put">>, [_, _], _) -> undefined
+         end,
+    {ok, App} = wasm_tools:load(fixture("custom_host"), #{host => #{<<"example:app/kv">> => Kv}}),
+    {ok, <<"k=acme:k">>} = wasm_tools:call(App, <<"run">>, #{<<"key">> => <<"k">>},
+                                           #{context => #{tenant => <<"acme">>}}),
+    ok = wasm_tools:unload(App).
+
+wasi_imports_link(_) ->
+    {ok, Http} = wasm_tools:load(fixture("http_client")),
+    {ok, {error, Denied}} = wasm_tools:call(Http, <<"fetch">>,
+                                            #{<<"url">> => <<"http://127.0.0.1:9/">>}),
+    ?assertMatch({_, _}, binary:match(Denied, <<"HttpRequestDenied">>)),
+    ok = wasm_tools:unload(Http).
+
+%%% ----------------------------------------------------------------- call ---
+
+complex_types(_) ->
+    {ok, Data} = wasm_tools:load(fixture("data_transform")),
+    {ok, {ok, #{<<"name">> := <<"Ada">>}}} =
+        wasm_tools:call(Data, <<"normalize">>,
+                        #{<<"p">> => #{<<"name">> => <<" Ada ">>, <<"age">> => 36,
+                                       <<"email">> => none, <<"tags">> => []}}),
+    {ok, 12.0} = wasm_tools:call(Data, <<"area">>, #{<<"s">> => {<<"rect">>, {3.0, 4.0}},
+                                                     <<"u">> => <<"metric">>}),
+    {ok, [<<"read">>, <<"exec">>]} =
+        wasm_tools:call(Data, <<"grant">>, #{<<"current">> => [<<"exec">>],
+                                             <<"extra">> => [<<"read">>]}),
+    {ok, 18446744073709551615} = wasm_tools:call(Data, <<"reinterpret">>, #{<<"v">> => -1}),
+    ok = wasm_tools:unload(Data).
+
+interface_exports(_) ->
+    {ok, Multi} = wasm_tools:load(fixture("multi_iface")),
+    {ok, 3} = wasm_tools:call(Multi, <<"math_add">>, #{<<"a">> => 1, <<"b">> => 2}),
+    {ok, <<"HI">>} = wasm_tools:call(Multi, <<"text_upper">>, #{<<"s">> => <<"hi">>}),
+    {ok, <<"1.0.0">>} = wasm_tools:call(Multi, <<"version">>, #{}),
+    %% The export's full name reaches it too.
+    {ok, -5} = wasm_tools:call(Multi, <<"example:multi/math@1.0.0#negate">>,
+                               #{<<"a">> => 5}),
+    ok = wasm_tools:unload(Multi).
+
+name_conflict(_) ->
+    {ok, C} = wasm_tools:load(fixture("iface_conflict")),
+    {error, #{class := link, kind := unknown_tool}} =
+        wasm_tools:call(C, <<"ops_run">>, #{<<"x">> => 1}),
+    {ok, 2} = wasm_tools:call(C, <<"example:alpha/ops@1.0.0#run">>, #{<<"x">> => 1}),
+    {ok, 2} = wasm_tools:call(C, <<"example:beta/ops@1.0.0#run">>, #{<<"x">> => 1}),
+    {ok, 42} = wasm_tools:call(C, <<"example:beta/ops@1.0.0#run">>, #{<<"x">> => 21}),
+    ok = wasm_tools:unload(C).
+
+not_callable(_) ->
+    {ok, C} = wasm_tools:load(fixture("erlang_wasm/counter")),
+    {error, #{class := invalid, kind := not_callable, ctx := #{reason := resource}}} =
+        wasm_tools:call(C, <<"example:counter/counters#[constructor]counter">>,
+                        #{<<"init">> => 1}),
+    {error, #{kind := not_callable, ctx := #{reason := handle}}} =
+        wasm_tools:call(C, <<"example:counter/counters#make-counter">>, #{<<"init">> => 1}),
+    ok = wasm_tools:unload(C).
+
+unknown_tool(_) ->
+    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {error, #{class := link, kind := unknown_tool}} = wasm_tools:call(Calc, <<"sub">>, #{}),
+    {error, #{class := link, kind := unknown_tool}} = wasm_tools:call(Calc, add, #{}),
+    ok = wasm_tools:unload(Calc).
+
+describe_and_list(_) ->
+    Meta = #{<<"add">> => #{title => <<"Add">>, description => <<"Add two integers">>}},
+    {ok, Calc} = wasm_tools:load(fixture("calculator"), #{meta => Meta}),
+    {ok, #{name := <<"add">>, export := <<"add">>, interface := none,
+           params := [{<<"a">>, s32}, {<<"b">>, s32}], result := s32, callable := true,
+           meta := #{title := <<"Add">>}}} = wasm_tools:describe(Calc, <<"add">>),
+    {ok, #{meta := #{}}} = wasm_tools:describe(Calc, <<"multiply">>),
+    {ok, Defs} = wasm_tools:list(Calc),
+    ?assertEqual([<<"add">>, <<"multiply">>], [N || #{name := N} <- Defs]),
+    ok = wasm_tools:unload(Calc).
+
+schemas(_) ->
+    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {ok, #{input := #{<<"required">> := [<<"a">>, <<"b">>]},
+           output := #{<<"properties">> := #{<<"result">> := _}}}} =
+        wasm_tools:schema(Calc, <<"add">>),
+    ok = wasm_tools:unload(Calc),
+    {ok, Counter} = wasm_tools:load(fixture("erlang_wasm/counter")),
+    {error, #{kind := not_callable}} =
+        wasm_tools:schema(Counter, <<"example:counter/counters#make-counter">>),
+    ok = wasm_tools:unload(Counter).
+
+check(_) ->
+    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    ok = wasm_tools:check(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => 2}),
+    {error, #{class := argument, ctx := #{path := [<<"b">>]}}} =
+        wasm_tools:check(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => <<"2">>}),
+    ok = wasm_tools:unload(Calc).
+
+capabilities_and_limits(_) ->
+    {ok, L} = wasm_tools:load(fixture("limits"), #{limits => #{fuel => 100000}}),
+    {error, #{class := exhaustion, kind := out_of_fuel}} =
+        wasm_tools:call(L, <<"spin">>, #{<<"n">> => 100000000}),
+    {error, #{class := exhaustion, kind := memory_limit}} =
+        wasm_tools:call(L, <<"grow">>, #{<<"mib">> => 32}),
+    ok = wasm_tools:unload(L),
+    {error, #{class := invalid, kind := bad_capability}} =
+        wasm_tools:load(fixture("limits"), #{capabilities => #{shell => true}}),
+    {error, #{class := invalid, kind := bad_limit}} =
+        wasm_tools:load(fixture("limits"), #{limits => #{timeout => infinity}}).
+
+start_await_cancel(_) ->
+    {ok, L} = wasm_tools:load(fixture("limits"), #{limits => #{fuel => infinity,
+                                                               timeout => 10000}}),
+    {ok, Fast} = wasm_tools:start_call(L, <<"spin">>, #{<<"n">> => 10}, #{}),
+    {ok, _} = wasm_tools:await(Fast, 5000),
+    {ok, Slow} = wasm_tools:start_call(L, <<"forever">>, #{}, #{}),
+    {error, #{class := timeout, kind := await}} = wasm_tools:await(Slow, 50),
+    ok = wasm_tools:cancel(Slow),
+    {error, #{class := timeout, kind := deadline}} =
+        wasm_tools:call(L, <<"forever">>, #{}, #{timeout => 50}),
+    ok = wasm_tools:unload(L).
+
+observers(_) ->
+    Test = self(),
+    Obs = fun(Event, M, Meta) -> Test ! {event, Event, M, Meta} end,
+    {ok, Calc} = wasm_tools:load(fixture("calculator"), #{observer => Obs}),
+    receive {event, [wasm_tools, load, stop], #{duration := _, size := _},
+             #{class := ok, digest := _}} -> ok
+    after 1000 -> ct:fail(no_load_event)
+    end,
+    {ok, 3} = wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => 2}),
+    receive {event, [wasm_tools, call, start], _, #{tool := <<"add">>}} -> ok
+    after 1000 -> ct:fail(no_call_event)
+    end,
+    receive {event, [wasm_tools, call, stop], _, #{class := ok}} -> ok
+    after 1000 -> ct:fail(no_stop_event)
+    end,
+    {error, _} = wasm_tools:load(fixture("custom_host"), #{observer => Obs}),
+    receive {event, [wasm_tools, load, stop], _, #{class := link, kind := missing_import}} -> ok
+    after 1000 -> ct:fail(no_failed_load_event)
+    end,
+    ok = wasm_tools:unload(Calc).
+
+%% Each call has its own instance.
+isolation(_) ->
+    {ok, L} = wasm_tools:load(fixture("limits")),
+    {ok, 1} = wasm_tools:call(L, <<"bump">>, #{}),
+    {ok, 1} = wasm_tools:call(L, <<"bump">>, #{}),
+    ok = wasm_tools:unload(L).
+
+%%% -------------------------------------------------------------- helpers ---
+
+fixture(Name) ->
+    {file, wasm_tools_test:fixture(Name)}.
+
+wait_dead(Pid) ->
+    Ref = monitor(process, Pid),
+    receive {'DOWN', Ref, process, Pid, _} -> ok after 2000 -> ct:fail({alive, Pid}) end.
