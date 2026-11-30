@@ -18,7 +18,8 @@ started but the `wasm_tools` application.
          too_large/1, bad_sources/1, missing_import/1, host_interface/1,
          wasi_imports_link/1, describe_and_list/1, schemas/1, check/1,
          capabilities_and_limits/1, start_await_cancel/1, observers/1,
-         isolation/1, load_rate_is_overloaded/1]).
+         observer_failure_is_logged_once/1, isolation/1, load_rate_is_overloaded/1]).
+-export([log/2]).
 
 all() ->
     [{group, inspect}, {group, load}, {group, call}].
@@ -34,7 +35,7 @@ groups() ->
      {call, [],
       [complex_types, interface_exports, name_conflict, not_callable, unknown_tool,
        describe_and_list, schemas, check, capabilities_and_limits,
-       start_await_cancel, observers, isolation]}].
+       start_await_cancel, observers, observer_failure_is_logged_once, isolation]}].
 
 init_per_suite(Config) ->
     {ok, _} = application:ensure_all_started(wasm_tools),
@@ -322,6 +323,26 @@ observers(_) ->
     end,
     ok = wasm_tools:unload(Calc).
 
+%% An observer that raises fails neither the load nor the call, and is
+%% reported once in the log, at its first failure, whichever event it was.
+-dialyzer({nowarn_function, observer_failure_is_logged_once/1}).
+observer_failure_is_logged_once(_) ->
+    %% A fun of its own, so no earlier run has logged it already.
+    Ref = make_ref(),
+    Broken = fun(_, _, _) -> error({observer_bug, Ref}) end,
+    ok = logger:add_handler(?MODULE, ?MODULE, #{config => #{pid => self()}}),
+    try
+        {ok, Calc} = wasm_tools_test:load(fixture("calculator"), #{observer => Broken}),
+        [#{level := warning}] = logs(),
+        {ok, Again} = wasm_tools_test:load(fixture("calculator"), #{observer => Broken}),
+        {ok, 3} = wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => 2}),
+        [] = logs(),
+        ok = wasm_tools:unload(Calc),
+        ok = wasm_tools:unload(Again)
+    after
+        logger:remove_handler(?MODULE)
+    end.
+
 %% Each call has its own instance.
 isolation(_) ->
     {ok, L} = wasm_tools_test:load(fixture("limits")),
@@ -330,6 +351,17 @@ isolation(_) ->
     ok = wasm_tools:unload(L).
 
 %%% -------------------------------------------------------------- helpers ---
+
+%% A logger handler that sends wasm_tools' log events to the test.
+log(#{meta := #{domain := [wasm_tools | _]}} = Event, #{config := #{pid := Pid}}) ->
+    Pid ! {log, Event};
+log(_Event, _Config) ->
+    ok.
+
+logs() ->
+    receive {log, Event} -> [Event | logs()]
+    after 100 -> []
+    end.
 
 fixture(Name) ->
     {file, wasm_tools_test:fixture(Name)}.

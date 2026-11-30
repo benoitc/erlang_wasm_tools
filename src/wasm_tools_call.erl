@@ -51,6 +51,7 @@ caught and logged once.
 """.
 
 -export([call/3, start/3, await/2, cancel/1, check/2]).
+-export([observe/4]).
 
 -export_type([tool/0, job/0, opts/0, observer/0, error/0]).
 
@@ -400,10 +401,20 @@ execute(#{prepared := Prepared, export := Export, params := Params, result := Re
 
 %%% ------------------------------------------------------------- observer ---
 
-notify(undefined, _Event, _Measurements, _Meta) ->
-    ok;
 notify(Observer, Event, Measurements, Meta) ->
-    try Observer([wasm_tools, call, Event], Measurements, Meta) of
+    observe(Observer, [wasm_tools, call, Event], Measurements, Meta).
+
+-doc """
+Give one event to an observer: a call's, or `[wasm_tools, load, stop]` from a
+load. An exception in the observer is caught, and logged the first time that
+observer fails: a broken observer neither stops the work it watches nor fills
+the log.
+""".
+-spec observe(observer() | undefined, [atom()], map(), map()) -> ok.
+observe(undefined, _Event, _Measurements, _Meta) ->
+    ok;
+observe(Observer, Event, Measurements, Meta) ->
+    try Observer(Event, Measurements, Meta) of
         _ -> ok
     catch
         Class:Reason ->
@@ -413,8 +424,9 @@ notify(Observer, Event, Measurements, Meta) ->
                     ok;
                 false ->
                     persistent_term:put(Key, true),
-                    logger:warning("wasm_tools observer ~p failed: ~p:~p",
-                                   [Observer, Class, Reason], #{domain => [wasm_tools]})
+                    logger:warning("wasm_tools observer ~p failed on ~p: ~p:~p",
+                                   [Observer, Event, Class, Reason],
+                                   #{domain => [wasm_tools]})
             end
     end.
 

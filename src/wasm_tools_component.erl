@@ -584,10 +584,8 @@ notify_load(Observer, T0, Result) ->
                     {error, #{class := C, kind := K}} ->
                         {#{digest => undefined, class => C, kind => K}, #{}}
                 end,
-    try Observer([wasm_tools, load, stop],
-                 M#{duration => erlang:monotonic_time() - T0}, Meta)
-    catch _:_ -> ok
-    end.
+    wasm_tools_call:observe(Observer, [wasm_tools, load, stop],
+                            M#{duration => erlang:monotonic_time() - T0}, Meta).
 
 err(Class, Kind, Msg, Ctx) ->
     #{class => Class, kind => Kind, msg => Msg, ctx => Ctx}.
