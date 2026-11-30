@@ -360,6 +360,18 @@ invalid(#{class := malformed, kind := Kind} = E) ->
     E#{class := invalid, kind := Kind};
 invalid(#{class := _} = E) ->
     E;
+%% erlang_wasm's module cache refuses a load for a while, or for lack of
+%% room: the component is fine, the node is busy or full.
+invalid({load_rate_exceeded, PerSecond}) ->
+    err(overloaded, load_rate_exceeded,
+        <<"the node loads no more modules this second; try again shortly">>,
+        #{per_second => PerSecond});
+invalid({too_many_modules, Max}) ->
+    err(exhaustion, too_many_modules, <<"the node holds as many modules as it may">>,
+        #{max => Max});
+invalid({module_cache_full, Bytes}) ->
+    err(exhaustion, module_cache_full, <<"the node's module cache is full">>,
+        #{bytes => Bytes});
 invalid(Kind) when is_atom(Kind) ->
     err(invalid, Kind, <<"the component cannot be used">>, #{});
 invalid(Other) ->

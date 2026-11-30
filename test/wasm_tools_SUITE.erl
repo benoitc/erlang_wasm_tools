@@ -18,7 +18,7 @@ started but the `wasm_tools` application.
          too_large/1, bad_sources/1, missing_import/1, host_interface/1,
          wasi_imports_link/1, describe_and_list/1, schemas/1, check/1,
          capabilities_and_limits/1, start_await_cancel/1, observers/1,
-         isolation/1]).
+         isolation/1, load_rate_is_overloaded/1]).
 
 all() ->
     [{group, inspect}, {group, load}, {group, call}].
@@ -30,7 +30,7 @@ groups() ->
      {load, [],
       [load_and_call, unload, owner_exit_unloads, owner_option,
        value_moves_between_processes, digest, too_large, bad_sources,
-       missing_import, host_interface, wasi_imports_link]},
+       missing_import, host_interface, wasi_imports_link, load_rate_is_overloaded]},
      {call, [],
       [complex_types, interface_exports, name_conflict, not_callable, unknown_tool,
        describe_and_list, schemas, check, capabilities_and_limits,
@@ -183,6 +183,20 @@ wasi_imports_link(_) ->
                                             #{<<"url">> => <<"http://127.0.0.1:9/">>}),
     ?assertMatch({_, _}, binary:match(Denied, <<"HttpRequestDenied">>)),
     ok = wasm_tools:unload(Http).
+
+%% erlang_wasm loads at most 50 modules a second on a node. Past that a load
+%% is refused for a moment: overloaded, not a broken component.
+load_rate_is_overloaded(_) ->
+    Results = [case wasm_tools:load(fixture("calculator")) of
+                   {ok, C} -> ok = wasm_tools:unload(C), ok;
+                   {error, E} -> E
+               end || _ <- lists:seq(1, 80)],
+    [#{class := overloaded, kind := load_rate_exceeded} | _] =
+        [E || #{} = E <- Results],
+    %% Let the window pass for the cases that follow.
+    timer:sleep(1100),
+    {ok, C} = wasm_tools:load(fixture("calculator")),
+    ok = wasm_tools:unload(C).
 
 %%% ----------------------------------------------------------------- call ---
 
