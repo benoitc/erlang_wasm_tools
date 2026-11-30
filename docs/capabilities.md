@@ -54,10 +54,23 @@ Denied.
   is refused. Only a literal address you list reaches such an address.
 - The host resolves a name once and connects to the address it checked, and does
   not follow redirects: a request to a new location is checked again.
-- `wasm_tools_policy:authorize/2` says what a policy decides for a request.
 
 The guest sees a refused request as `HTTP-request-denied`, an error value it can
 handle; the call itself succeeds.
+
+To see what a grant decides without running the component, ask
+`wasm_tools:authorize/2`: with the request as the component makes it, then with
+the address its name resolved to. The request goes out only when both answer
+`allow`.
+
+<!-- check: run -->
+```erlang
+Request = #{scheme => <<"https">>, host => <<"api.example.com">>, port => 443},
+allow = wasm_tools:authorize(Http, Request),
+deny = wasm_tools:authorize(Http, Request#{port => 8443}),
+wasm_tools:authorize(Http, Request#{address => {10, 0, 0, 1}}).
+%% => deny
+```
 
 ## Set limits
 

@@ -40,14 +40,21 @@ The design is in `docs/design.md`.
 -export([start_link/1, child_spec/1, stop/1, add/3, remove/2, remove/3, stats/1]).
 -export([call/3, call/4, start_call/4, await/2, cancel/1]).
 -export([describe/2, list/1, schema/2, check/3]).
+-export([authorize/2]).
 
--export_type([component/0, registry/0, target/0, error/0]).
+-export_type([component/0, registry/0, target/0, error/0, http_request/0]).
 
 -type component() :: wasm_tools_component:component().
 -type registry() :: wasm_tools_registry:registry().
 -doc "What a call names a tool in: one component, or a registry.".
 -type target() :: component() | registry().
 -type error() :: #{class := atom(), kind := atom(), msg := binary(), ctx := map()}.
+-doc """
+An outbound HTTP request as the `http` capability sees it: before the host
+name is resolved, and again with the `address` it resolved to.
+""".
+-type http_request() :: #{scheme := binary(), host := binary(),
+                          port := inet:port_number(), address => inet:ip_address()}.
 
 %%% ----------------------------------------------------------- components ---
 
@@ -252,6 +259,25 @@ check(Target, Name, Args) ->
                       ctx => #{export => Export, reason => Why}}};
         {error, _} = E -> E
     end.
+
+%%% --------------------------------------------------------- capabilities ---
+
+-doc """
+What a component's `http` capability decides for one request: `allow` or
+`deny`. Nothing runs: use it to check a grant, or to explain a request the
+component saw refused.
+
+These are two checks, as the component's request meets them: ask with
+`#{scheme, host, port}` for the request before its name is resolved, and with
+`address` added for the address the name resolved to. The request goes out
+only when both answer `allow`. A name passes when it matches a host you
+granted, on that host's port (the scheme's default, 80 or 443, when you gave
+none); an address passes when it is public, or when you granted it as a
+literal address. A component loaded without `http` denies every request.
+""".
+-spec authorize(component(), http_request()) -> allow | deny.
+authorize(Component, Request) ->
+    wasm_tools_policy:authorize(wasm_tools_component:policy(Component), Request).
 
 %%% -------------------------------------------------------------- helpers ---
 

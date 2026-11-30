@@ -24,7 +24,8 @@ loopback, private, link-local, metadata or other non-public address is
 refused; only a literal address you list reaches such an address. erlang_wasm
 resolves the name once and connects to the address it checked, and does not
 follow redirects: a request to a new location is checked again. `authorize/2`
-says what a policy decides for a request.
+says what a policy decides for a request; `wasm_tools:authorize/2` asks it for a
+loaded component.
 
 Without `network`, the wasi:sockets interfaces are still given, under a grant
 that refuses everything: no address, no name lookup, and no TCP or UDP socket

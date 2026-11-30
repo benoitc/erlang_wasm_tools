@@ -18,7 +18,8 @@ started but the `wasm_tools` application.
          too_large/1, bad_sources/1, missing_import/1, host_interface/1,
          wasi_imports_link/1, describe_and_list/1, schemas/1, check/1,
          capabilities_and_limits/1, start_await_cancel/1, observers/1,
-         observer_failure_is_logged_once/1, isolation/1, load_rate_is_overloaded/1]).
+         observer_failure_is_logged_once/1, isolation/1, load_rate_is_overloaded/1,
+         authorize/1]).
 -export([log/2]).
 
 all() ->
@@ -34,7 +35,7 @@ groups() ->
        missing_import, host_interface, wasi_imports_link, load_rate_is_overloaded]},
      {call, [],
       [complex_types, interface_exports, name_conflict, not_callable, unknown_tool,
-       describe_and_list, schemas, check, capabilities_and_limits,
+       describe_and_list, schemas, check, capabilities_and_limits, authorize,
        start_await_cancel, observers, observer_failure_is_logged_once, isolation]}].
 
 init_per_suite(Config) ->
@@ -321,6 +322,23 @@ observers(_) ->
     receive {event, [wasm_tools, load, stop], _, #{class := link, kind := missing_import}} -> ok
     after 1000 -> ct:fail(no_failed_load_event)
     end,
+    ok = wasm_tools:unload(Calc).
+
+%% What a component's http grant decides for a request, asked without running
+%% the component: by name before resolution, by address after.
+authorize(_) ->
+    {ok, Http} = wasm_tools_test:load(fixture("http_client"),
+                                      #{capabilities => #{http => [<<"api.example.com">>]}}),
+    Request = #{scheme => <<"https">>, host => <<"api.example.com">>, port => 443},
+    allow = wasm_tools:authorize(Http, Request),
+    deny = wasm_tools:authorize(Http, Request#{port => 8443}),
+    deny = wasm_tools:authorize(Http, Request#{host => <<"example.org">>}),
+    allow = wasm_tools:authorize(Http, Request#{address => {93, 184, 216, 34}}),
+    deny = wasm_tools:authorize(Http, Request#{address => {10, 0, 0, 1}}),
+    %% Without an http grant, nothing goes.
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator")),
+    deny = wasm_tools:authorize(Calc, Request),
+    ok = wasm_tools:unload(Http),
     ok = wasm_tools:unload(Calc).
 
 %% An observer that raises fails neither the load nor the call, and is

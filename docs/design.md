@@ -160,7 +160,9 @@ ok = wasm_tools_mcp:unregister(Exposed).
 
 Functions in `wasm_tools`: `inspect/1`, `load/1,2`, `unload/1`, `call/3,4`,
 `start_call/4`, `await/2`, `cancel/1`, `describe/2`, `schema/2`, `list/1`, `check/3`,
-`start_link/1`, `child_spec/1`, `add/3`, `remove/2,3`, `stats/1`. JSON conversion is in
+`start_link/1`, `child_spec/1`, `add/3`, `remove/2,3`, `stats/1`, and `authorize/2`, what
+a component's `http` grant decides for a request (made public on 2026-11-30, so the
+security guide names no internal module). JSON conversion is in
 `wasm_tools_json` (`args/2`, `value/2`, `schema/1`), so the native path never touches JSON.
 Host handlers implement `wasm_tools_host` (`handle(Func :: binary(), Args, Ctx)`) or are
 a fun of the same arity; Ctx carries `context`, `tool` and `deadline`. WIT names never
