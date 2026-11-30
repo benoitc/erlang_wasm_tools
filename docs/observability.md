@@ -39,14 +39,12 @@ receive {event, [wasm_tools, call, stop], #{duration := D}, #{class := ok}} -> D
 
 The arguments are telemetry's, so `telemetry:execute/3` is an observer:
 
-<!-- check: skip -->
 ```erlang
 {ok, Reg} = wasm_tools:start_link(#{observer => fun telemetry:execute/3}).
 ```
 
 ## Send to instrument
 
-<!-- check: skip -->
 ```erlang
 Meter = instrument_meter:get_meter(<<"wasm_tools">>),
 Calls = instrument_meter:create_histogram(Meter, <<"wasm_tools_call_duration_seconds">>, #{}),

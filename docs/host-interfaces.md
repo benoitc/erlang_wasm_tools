@@ -24,7 +24,6 @@ world app {
 
 ## Implement it with a module
 
-<!-- check: skip -->
 ```erlang
 -module(my_kv_host).
 -behaviour(wasm_tools_host).
@@ -42,7 +41,6 @@ handle(<<"put">>, [Key, Value], #{context := #{tenant := Tenant}}) ->
 
 and give it at load:
 
-<!-- check: skip -->
 ```erlang
 {ok, App} = wasm_tools:load({file, "app.component.wasm"},
                             #{host => #{<<"example:app/kv">> => my_kv_host}}).

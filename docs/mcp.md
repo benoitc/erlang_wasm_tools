@@ -16,7 +16,6 @@ start it with your application.
         {barrel_mcp, "~> 4.9"}]}.
 ```
 
-<!-- check: skip -->
 ```erlang
 {ok, _} = application:ensure_all_started(barrel_mcp),
 {ok, _} = barrel_mcp:start_http_stream(#{port => 9090}).
@@ -24,7 +23,6 @@ start it with your application.
 
 ## Expose a registry's tools
 
-<!-- check: skip -->
 ```erlang
 {ok, Reg} = wasm_tools:start_link(#{name => my_tools}),
 Meta = #{<<"add">> => #{title => <<"Add">>,
@@ -44,7 +42,6 @@ Meta = #{<<"add">> => #{title => <<"Add">>,
 
 ## Expose one component
 
-<!-- check: skip -->
 ```erlang
 {ok, Exposed} = wasm_tools_mcp:register(Calc, #{namespace => <<"calc">>}).
 ```
