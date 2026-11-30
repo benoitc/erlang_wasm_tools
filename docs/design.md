@@ -283,13 +283,20 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
 
 - Defaults are `wasm_limits:untrusted/0` (fuel 10M, timeout 1000 ms, 16 MiB, depth 256,
   10k host calls). Finite fuel keeps the interpreter; the compiled tier comes later with
-  the deadline as its bound.
+  the deadline as its bound. wasm_tools adds one limit of its own, `min_heap_words`
+  (16384 words by default): the heap a call's process starts with, which measured as
+  most of the cost of a fresh process (`docs/benchmarks.md`).
 - Nothing is granted unless named: `filesystem` mounts (read-only unless `read_write`);
   `env` values given explicitly, never the node's; `network`, an erlang_wasm grant passed
   through for wasi:sockets; `http`, a host-name allow-list (exact or `*.` suffix) on its
   own grant (E4), so wasi:sockets and guest DNS stay closed, with loopback, private,
   link-local and metadata addresses refused unless granted by address. Clocks and random
   are always on in erlang_wasm; the security guide says so.
+- Without `network`, wasi:sockets is still linked, under a grant that refuses everything
+  (no address, no lookup, no socket created). Found while checking toolchains:
+  componentize-py links sockets in every component, so refusing to link them would make
+  every Python component need a network grant just to load. erlang_wasm already links
+  the filesystem and HTTP this way.
 - The application is the only authority in 0.1: capabilities come from its `load` options;
   metadata, guest docs and call options never grant anything. A registry ceiling arrives
   with management tools, when a third party can ask for capabilities.
