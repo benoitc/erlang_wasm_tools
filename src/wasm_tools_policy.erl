@@ -14,7 +14,17 @@ Nothing is granted unless you name it:
 | `filesystem` | `[{GuestPath, HostDir, read_only \| read_write}]` | those directories as WASI preopens, and nothing else |
 | `env` | `[{Name, Value}]` or `#{Name => Value}`, binaries | exactly those variables, never the node's |
 | `network` | an erlang_wasm network grant (`wasi_net`) | wasi:sockets and wasi:http to the addresses and ports it names |
-| `http` | `[Host]`, names | refused for now: granting by host name needs erlang_wasm's separate HTTP grant |
+| `http` | `[Host \| {Host, Port}]` | outbound wasi:http to those hosts, and no sockets and no name lookups |
+
+An `http` host is a name (`<<"api.example.com">>`), a wildcard for its
+subdomains (`<<"*.example.org">>`, which does not match `example.org`
+itself), or a literal address (`<<"127.0.0.1">>`). Without a port it is
+reachable on its scheme's default port, 80 or 443. A name that resolves to a
+loopback, private, link-local, metadata or other non-public address is
+refused; only a literal address you list reaches such an address. erlang_wasm
+resolves the name once and connects to the address it checked, and does not
+follow redirects: a request to a new location is checked again. `authorize/2`
+says what a policy decides for a request.
 
 Clocks and random numbers are always available: erlang_wasm gives them to every
 WASI 0.2 component and has no switch for them. Standard output and error are
@@ -29,7 +39,7 @@ the `trusted` preset. At a call, limits can only be lowered (`clamp/2`).
 """.
 
 -export([new/2, wasi_imports/1, instance_opts/1, limits/1, timeout/1,
-         heap_words/1, clamp/2, open_world/1]).
+         heap_words/1, clamp/2, open_world/1, authorize/2]).
 
 -export_type([policy/0, capabilities/0, limits/0]).
 
@@ -37,12 +47,15 @@ the `trusted` preset. At a call, limits can only be lowered (`clamp/2`).
                                           read_only | read_write}],
                           env => [{binary(), binary()}] | #{binary() => binary()},
                           network => map(),
-                          http => [binary()]}.
+                          http => [binary() | {binary(), inet:port_number()}]}.
 
 -type limits() :: untrusted | trusted | #{atom() => term()}.
 
 -opaque policy() :: #{wasi := map(), limits := map(), trusted := boolean(),
-                      open_world := boolean()}.
+                      open_world := boolean(), http := [rule()]}.
+
+-type rule() :: {name | suffix, binary(), inet:port_number() | default}
+              | {ip, inet:ip_address(), inet:port_number() | default}.
 
 -type error() :: #{class := invalid, kind := atom(), msg := binary(), ctx := map()}.
 
@@ -64,9 +77,10 @@ have the shapes `capabilities()` and `limits()` describe is an error value.
 new(Caps, Limits) when is_map(Caps) ->
     try
         {Trusted, L} = limits_of(Limits),
-        Wasi = wasi_opts(Caps),
+        {Wasi, Rules} = wasi_opts(Caps),
         {ok, #{wasi => Wasi, limits => L, trusted => Trusted,
-               open_world => maps:is_key(network, Wasi)}}
+               open_world => maps:is_key(network, Wasi) orelse Rules =/= [],
+               http => Rules}}
     catch
         throw:{policy_error, E} -> {error, E}
     end;
@@ -78,22 +92,17 @@ wasi_opts(Caps) ->
         [] -> ok;
         [K | _] -> fail(bad_capability, <<"no such capability">>, #{capability => K})
     end,
-    case maps:find(http, Caps) of
-        {ok, _} ->
-            fail(unsupported_capability,
-                 <<"granting HTTP by host name needs erlang_wasm's HTTP grant, "
-                   "not released yet; grant addresses with network">>,
-                 #{capability => http});
-        error ->
-            ok
-    end,
     Fs = mounts(maps:get(filesystem, Caps, [])),
     Env = env(maps:get(env, Caps, [])),
     Net = case maps:find(network, Caps) of
               {ok, Grant} -> #{network => network(Grant)};
               error -> #{}
           end,
-    Net#{preopens => Fs, env => Env}.
+    {Http, Rules} = case maps:find(http, Caps) of
+                        {ok, Hosts} -> http(Hosts);
+                        error -> {#{}, []}
+                    end,
+    {maps:merge(Net, Http#{preopens => Fs, env => Env}), Rules}.
 
 mounts(Mounts) when is_list(Mounts) ->
     Checked = [mount(M) || M <- Mounts],
@@ -156,6 +165,141 @@ network(Grant) when is_map(Grant) ->
 network(Other) ->
     fail(bad_capability, <<"network must be an erlang_wasm network grant (a map)">>,
          #{capability => network, got => Other}).
+
+%% Every public address on every port, for wasi:http alone; the hook narrows
+%% it to the hosts and ports named, and refuses non-public addresses.
+http(Hosts) when is_list(Hosts), Hosts =/= [] ->
+    Rules = [rule(H) || H <- Hosts],
+    Opts = #{http => #{connect => [{tcp, <<"0.0.0.0/0">>, any}, {tcp, <<"::/0">>, any}]},
+             http_authorize => fun(Request) -> decide(Rules, Request) end},
+    try wasi_preview2:command(Opts) of
+        _ -> {Opts, Rules}
+    catch
+        error:Why ->
+            fail(bad_capability, <<"the http grant cannot be built">>,
+                 #{capability => http, reason => Why})
+    end;
+http(Other) ->
+    fail(bad_capability, <<"http must be a non-empty list of hosts">>,
+         #{capability => http, got => Other}).
+
+rule({Host, Port}) when is_binary(Host), is_integer(Port), Port > 0, Port < 65536 ->
+    rule(Host, Port);
+rule(Host) when is_binary(Host) ->
+    rule(Host, default);
+rule(Other) ->
+    fail(bad_capability, <<"an http host is Host or {Host, Port}, Host a binary">>,
+         #{capability => http, got => Other}).
+
+rule(Host, Port) ->
+    case parse_ip(Host) of
+        {ok, Ip} ->
+            {ip, Ip, Port};
+        error ->
+            case Host of
+                <<"*.", Domain/binary>> ->
+                    hostname(Domain, Host),
+                    {suffix, <<".", (lower(Domain))/binary>>, Port};
+                _ ->
+                    hostname(Host, Host),
+                    {name, lower(Host), Port}
+            end
+    end.
+
+hostname(Name, Entry) ->
+    Label = "[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?",
+    case byte_size(Name) =< 253 andalso
+         re:run(Name, "^" ++ Label ++ "(\\." ++ Label ++ ")*$", [{capture, none}]) =:= match of
+        true -> ok;
+        false -> fail(bad_capability, <<"not a host name">>,
+                      #{capability => http, host => Entry})
+    end.
+
+-doc """
+What the `http` capability of `Policy` decides for one request: `Request` is
+`#{scheme, host, port}`, as before a name is resolved, or the same with
+`address`, as once an address has passed. `deny` for a policy without `http`.
+""".
+-spec authorize(policy(), map()) -> allow | deny.
+authorize(#{http := Rules}, Request) ->
+    decide(Rules, Request).
+
+decide([], _Request) ->
+    deny;
+decide(Rules, #{address := Address, scheme := Scheme, port := Port}) ->
+    A = unmap(Address),
+    case public(A) of
+        true -> allow;
+        false -> any([R || {ip, Ip, _} = R <- Rules, Ip =:= A], Scheme, Port)
+    end;
+decide(Rules, #{host := Host, scheme := Scheme, port := Port}) when is_binary(Host) ->
+    H = lower(Host),
+    Matching = case parse_ip(H) of
+                   {ok, Ip} -> [R || {ip, I, _} = R <- Rules, I =:= Ip];
+                   error -> [R || R <- Rules, matches(R, H)]
+               end,
+    any(Matching, Scheme, Port);
+decide(_Rules, _Request) ->
+    deny.
+
+matches({name, Name, _}, Host) -> Name =:= Host;
+matches({suffix, Suffix, _}, Host) ->
+    S = byte_size(Suffix),
+    byte_size(Host) > S andalso binary:part(Host, byte_size(Host) - S, S) =:= Suffix;
+matches({ip, _, _}, _Host) -> false.
+
+any(Rules, Scheme, Port) ->
+    case lists:any(fun({_, _, P}) -> port_ok(P, Scheme, Port) end, Rules) of
+        true -> allow;
+        false -> deny
+    end.
+
+port_ok(default, <<"http">>, 80) -> true;
+port_ok(default, <<"https">>, 443) -> true;
+port_ok(default, _Scheme, _Port) -> false;
+port_ok(Port, _Scheme, Port) -> true;
+port_ok(_, _Scheme, _Port) -> false.
+
+parse_ip(Host) ->
+    Bare = string:trim(binary_to_list(Host), both, "[]"),
+    case inet:parse_strict_address(Bare) of
+        {ok, Ip} -> {ok, unmap(Ip)};
+        {error, _} -> error
+    end.
+
+lower(B) -> string:lowercase(B).
+
+%% An IPv4 address written in IPv6 (::ffff:a.b.c.d) is that IPv4 address.
+unmap({0, 0, 0, 0, 0, 16#FFFF, Hi, Lo}) ->
+    {Hi bsr 8, Hi band 255, Lo bsr 8, Lo band 255};
+unmap(Ip) ->
+    Ip.
+
+%% Whether an address is on the public internet: not loopback, private,
+%% shared, link-local (cloud metadata lives there), documentation, multicast
+%% or otherwise reserved.
+public({0, _, _, _}) -> false;
+public({10, _, _, _}) -> false;
+public({100, B, _, _}) when B >= 64, B =< 127 -> false;
+public({127, _, _, _}) -> false;
+public({169, 254, _, _}) -> false;
+public({172, B, _, _}) when B >= 16, B =< 31 -> false;
+public({192, 0, 0, _}) -> false;
+public({192, 0, 2, _}) -> false;
+public({192, 168, _, _}) -> false;
+public({198, B, _, _}) when B =:= 18; B =:= 19 -> false;
+public({198, 51, 100, _}) -> false;
+public({203, 0, 113, _}) -> false;
+public({A, _, _, _}) when A >= 224 -> false;
+public({_, _, _, _}) -> true;
+public({0, 0, 0, 0, 0, 0, 0, _}) -> false;
+public({16#64, 16#FF9B, _, _, _, _, _, _}) -> false;
+public({16#100, 0, 0, 0, _, _, _, _}) -> false;
+public({16#2001, 16#DB8, _, _, _, _, _, _}) -> false;
+public({A, _, _, _, _, _, _, _}) when A band 16#FE00 =:= 16#FC00 -> false;
+public({A, _, _, _, _, _, _, _}) when A band 16#FFC0 =:= 16#FE80 -> false;
+public({A, _, _, _, _, _, _, _}) when A band 16#FF00 =:= 16#FF00 -> false;
+public({_, _, _, _, _, _, _, _}) -> true.
 
 limits_of(untrusted) ->
     {false, wasm_limits:untrusted()};

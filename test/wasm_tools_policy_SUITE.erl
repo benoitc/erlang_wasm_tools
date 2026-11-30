@@ -12,7 +12,8 @@ each grant reaches only what it names and each limit stops what it bounds.
 -include_lib("stdlib/include/assert.hrl").
 
 -export([all/0, groups/0, init_per_group/2, end_per_group/2]).
--export([nothing_by_default/1, unknown_capability/1, http_waits_for_erlang_wasm/1,
+-export([nothing_by_default/1, unknown_capability/1, http_hosts/1, http_addresses/1,
+         bad_http/1, http_reaches_only_its_hosts/1,
          bad_mounts/1, bad_env/1, bad_network/1, limits_presets/1,
          bad_limits/1, clamp_only_lowers/1, open_world/1,
          fuel_stops_a_loop/1, memory_limit_stops_growth/1,
@@ -24,12 +25,13 @@ all() ->
 
 groups() ->
     [{checks, [parallel],
-      [nothing_by_default, unknown_capability, http_waits_for_erlang_wasm,
+      [nothing_by_default, unknown_capability, http_hosts, http_addresses, bad_http,
        bad_mounts, bad_env, bad_network, limits_presets, bad_limits,
        clamp_only_lowers, open_world]},
      {enforced, [],
       [fuel_stops_a_loop, memory_limit_stops_growth, network_reaches_only_its_grant,
-       env_is_only_what_is_given, filesystem_is_only_the_mounts]}].
+       env_is_only_what_is_given, filesystem_is_only_the_mounts,
+       http_reaches_only_its_hosts]}].
 
 init_per_group(enforced, Config) ->
     {ok, Apps} = application:ensure_all_started(wasm),
@@ -61,9 +63,76 @@ unknown_capability(_) ->
         wasm_tools_policy:new(#{shell => true}, untrusted),
     {error, #{kind := bad_capability}} = wasm_tools_policy:new([], untrusted).
 
-http_waits_for_erlang_wasm(_) ->
-    {error, #{kind := unsupported_capability, ctx := #{capability := http}}} =
-        wasm_tools_policy:new(#{http => [<<"api.example.com">>]}, untrusted).
+http_hosts(_) ->
+    {ok, P} = wasm_tools_policy:new(
+                #{http => [<<"api.example.com">>, <<"*.example.org">>,
+                           {<<"internal.example.net">>, 8443}]}, untrusted),
+    Ask = fun(Scheme, Host, Port) ->
+                  wasm_tools_policy:authorize(P, #{scheme => Scheme, host => Host,
+                                                   port => Port})
+          end,
+    allow = Ask(<<"https">>, <<"api.example.com">>, 443),
+    allow = Ask(<<"http">>, <<"api.example.com">>, 80),
+    allow = Ask(<<"https">>, <<"API.Example.COM">>, 443),
+    %% Without a port, only the scheme's own.
+    deny = Ask(<<"https">>, <<"api.example.com">>, 80),
+    deny = Ask(<<"https">>, <<"api.example.com">>, 8443),
+    allow = Ask(<<"https">>, <<"internal.example.net">>, 8443),
+    deny = Ask(<<"https">>, <<"internal.example.net">>, 443),
+    %% A wildcard is for subdomains, not the domain itself.
+    allow = Ask(<<"https">>, <<"a.example.org">>, 443),
+    allow = Ask(<<"https">>, <<"a.b.example.org">>, 443),
+    deny = Ask(<<"https">>, <<"example.org">>, 443),
+    deny = Ask(<<"https">>, <<"badexample.org">>, 443),
+    deny = Ask(<<"https">>, <<"example.com">>, 443),
+    deny = Ask(<<"https">>, <<"api.example.com.evil.test">>, 443),
+    ?assert(wasm_tools_policy:open_world(P)),
+    %% No http capability: nothing goes.
+    {ok, None} = wasm_tools_policy:new(#{}, untrusted),
+    deny = wasm_tools_policy:authorize(None, #{scheme => <<"https">>,
+                                               host => <<"api.example.com">>, port => 443}),
+    %% http gives no wasi:sockets: only a network grant does.
+    ?assertEqual([], [K || {Iface, _} = K <- maps:keys(wasm_tools_policy:wasi_imports(P)),
+                           binary:match(Iface, <<"wasi:sockets">>) =/= nomatch]).
+
+http_addresses(_) ->
+    {ok, P} = wasm_tools_policy:new(#{http => [<<"api.example.com">>,
+                                               {<<"127.0.0.1">>, 8080}]}, untrusted),
+    Resolved = fun(Address) ->
+                       wasm_tools_policy:authorize(
+                         P, #{scheme => <<"https">>, host => <<"api.example.com">>,
+                              port => 443, address => Address})
+               end,
+    allow = Resolved({93, 184, 216, 34}),
+    allow = Resolved({16#2606, 16#2800, 16#220, 1, 16#248, 16#1893, 16#25C8, 16#1946}),
+    %% A public name that resolves to a private address is refused.
+    lists:foreach(
+      fun(A) -> deny = Resolved(A) end,
+      [{127, 0, 0, 1}, {10, 1, 2, 3}, {172, 16, 0, 1}, {192, 168, 1, 1},
+       {169, 254, 169, 254}, {100, 64, 0, 1}, {0, 0, 0, 0}, {224, 0, 0, 1},
+       {0, 0, 0, 0, 0, 0, 0, 1}, {0, 0, 0, 0, 0, 16#FFFF, 16#7F00, 1},
+       {16#FD00, 0, 0, 0, 0, 0, 0, 1}, {16#FE80, 0, 0, 0, 0, 0, 0, 1}]),
+    %% A literal address listed is reached, on its port only.
+    Literal = fun(Port, Address) ->
+                      wasm_tools_policy:authorize(
+                        P, #{scheme => <<"http">>, host => <<"127.0.0.1">>, port => Port,
+                             address => Address})
+              end,
+    allow = wasm_tools_policy:authorize(P, #{scheme => <<"http">>, host => <<"127.0.0.1">>,
+                                             port => 8080}),
+    allow = Literal(8080, {127, 0, 0, 1}),
+    deny = Literal(8081, {127, 0, 0, 1}),
+    deny = wasm_tools_policy:authorize(P, #{scheme => <<"http">>, host => <<"127.0.0.2">>,
+                                            port => 8080}).
+
+bad_http(_) ->
+    lists:foreach(
+      fun(Hosts) ->
+              {error, #{kind := bad_capability, ctx := #{capability := http}}} =
+                  wasm_tools_policy:new(#{http => Hosts}, untrusted)
+      end,
+      [[], [<<"not a host!">>], [<<"*.">>], [<<"*">>], [{<<"a.com">>, 0}],
+       [{<<"a.com">>, 70000}], ["a.com"], [<<"-a.com">>], a_host]).
 
 bad_mounts(Config) ->
     Dir = ?config(priv_dir, Config),
@@ -205,6 +274,26 @@ filesystem_is_only_the_mounts(Config) ->
     {ok, None} = wasm_tools_policy:new(#{}, untrusted),
     {error, #{class := trap}} =
         call(None, "erlang_wasm/wasifs", <<"present">>, Present, [<<"note.txt">>]).
+
+http_reaches_only_its_hosts(_) ->
+    {Port, Server} = wasm_tools_test:http_server(),
+    P = integer_to_binary(Port),
+    Sig = {[string], {result, {record, [{<<"status">>, u16}, {<<"body">>, string}]},
+                      string}},
+    {ok, Literal} = wasm_tools_policy:new(#{http => [{<<"127.0.0.1">>, Port}]},
+                                          #{timeout => 5000}),
+    {ok, {ok, #{<<"status">> := 200, <<"body">> := <<"hello">>}}} =
+        call(Literal, "http_client", <<"fetch">>, Sig, [<<"http://127.0.0.1:", P/binary, "/">>]),
+    %% `localhost' is a name allowed here, but it resolves to loopback.
+    {ok, ByName} = wasm_tools_policy:new(#{http => [{<<"localhost">>, Port}]},
+                                         #{timeout => 5000}),
+    {ok, {error, Denied}} =
+        call(ByName, "http_client", <<"fetch">>, Sig, [<<"http://localhost:", P/binary, "/">>]),
+    ?assertMatch({_, _}, binary:match(Denied, <<"HttpRequestDenied">>)),
+    {ok, {error, _}} =
+        call(Literal, "http_client", <<"fetch">>, Sig,
+             [<<"http://127.0.0.1:", (integer_to_binary(Port + 1))/binary, "/">>]),
+    wasm_tools_test:stop_http_server(Server).
 
 %%% -------------------------------------------------------------- helpers ---
 
