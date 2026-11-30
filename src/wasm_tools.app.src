@@ -4,7 +4,7 @@
     %% `erlang_wasm_tools', so it is not mistaken for the Bytecode Alliance
     %% wasm-tools CLI. Depend on it as {wasm_tools, {pkg, erlang_wasm_tools}}.
     {pkg_name, erlang_wasm_tools},
-    {vsn, "0.1.0"},
+    {vsn, "0.1.1"},
     {registered, []},
     %% No `mod': nothing starts at boot. A process exists only for a component
     %% you load, a registry you start, and the duration of a call.
@@ -24,5 +24,7 @@
              "test/fixtures/component/data_transform.component.wasm",
              "test/fixtures/component/http_client.component.wasm",
              "test/fixtures/component/limits.component.wasm",
-             "test/fixtures/component/erlang_wasm/wasienv.component.wasm"]}
+             "test/fixtures/component/erlang_wasm/wasienv.component.wasm"]},
+    %% The documentation reviews are records for the maintainers, not guides.
+    {exclude_paths, ["docs/reviews"]}
 ]}.
