@@ -3,6 +3,9 @@
 One call of a component function: a fresh instance in a process that can be
 killed, with a deadline, a cancel and an observer.
 
+This module is internal: you reach it through `wasm_tools`, and it can change
+in any release. The README lists the supported API.
+
 An instance belongs to the process that made it, and a call that runs inline
 can only be stopped by killing that process. So every call runs in a *runner*
 process of its own, under a *watchdog*:

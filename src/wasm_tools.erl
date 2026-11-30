@@ -33,6 +33,8 @@ streams, or control over instantiation.
   `link`, `argument`, `trap`, `exhaustion`, `timeout`, `cancelled`,
   `overloaded`.
 
+This module is the one you call. With `wasm_tools_host`, `wasm_tools_json`
+and `wasm_tools_mcp` it is the supported API; the other modules are internal.
 The design is in `docs/design.md`.
 """.
 

@@ -2,6 +2,9 @@
 -moduledoc """
 Capabilities and limits: what a component may reach, and how much it may use.
 
+This module is internal: you reach it through `wasm_tools`, and it can change
+in any release. The README lists the supported API.
+
 You give them when you load a component. This module checks them once, then
 turns them into what erlang_wasm takes at each call: the WASI 0.2 imports
 (`wasi_preview2:command/1`), the instance limits (`wasm_component:instantiate/3`),

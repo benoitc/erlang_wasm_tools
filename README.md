@@ -57,6 +57,24 @@ Mix:
 Add `barrel_mcp` (4.9 or later) as well if you expose tools through MCP.
 wasm_tools needs Erlang/OTP 29 or later.
 
+## Supported API
+
+You call four modules. Their documented functions, types and callbacks are the
+supported API:
+
+| module | use it to |
+| --- | --- |
+| `wasm_tools` | inspect, load and call components, manage registries, get schemas, check arguments, and ask what an `http` grant decides (`authorize/2`) |
+| `wasm_tools_host` | implement a host interface (the behaviour) |
+| `wasm_tools_json` | get JSON Schemas, and convert JSON to native values and back |
+| `wasm_tools_mcp` | expose tools to MCP clients (`register/2`, `unregister/1`) |
+
+`wasm_tools_component`, `wasm_tools_call`, `wasm_tools_policy` and
+`wasm_tools_registry` are internal, and so is any function without
+documentation. Their pages explain options the API takes, such as the
+capabilities and limits in `wasm_tools_policy`, but do not call them: they can
+change in any release.
+
 ## Read next
 
 | to | read |

@@ -2,6 +2,9 @@
 -moduledoc """
 A registry: named tools from several components, in one process you supervise.
 
+This module is internal: you reach it through `wasm_tools`, and it can change
+in any release. The README lists the supported API.
+
 You need one when an application manages several components, or wants a
 bound on concurrent calls, or counters, or to expose tools through MCP. For a
 single component, call it directly (`wasm_tools:call/3`).

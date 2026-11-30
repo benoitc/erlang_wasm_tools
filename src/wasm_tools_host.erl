@@ -49,7 +49,8 @@ handle(<<"put">>, [Key, Value], #{context := #{tenant := T}}) -> my_store:put(T,
 
 -callback handle(Func :: binary(), Args :: [term()], Ctx :: map()) -> term().
 
--doc "Check the `host` option of a load: interface names and handlers.".
+-doc false.
+%% Check the `host` option of a load: interface names and handlers.
 -spec check(term()) -> {ok, host()} | {error, map()}.
 check(Host) when is_map(Host) ->
     try
@@ -96,11 +97,10 @@ imports(Host, ImportDescs, Ctx) ->
           {ok, H} <- [maps:find(Key, Host)],
           #{func := F, params := Params, result := Result} <- Fs]).
 
--doc """
-The key erlang_wasm gives an imported interface: its name without the
-version, except a WASI 0.3 interface, keyed `Iface@0.3` (erlang_wasm's
-`docs/components.md`, "Supply the imports it needs").
-""".
+-doc false.
+%% The key erlang_wasm gives an imported interface: its name without the
+%% version, except a WASI 0.3 interface, keyed `Iface@0.3' (erlang_wasm's
+%% `docs/components.md', "Supply the imports it needs").
 -spec host_key(binary()) -> binary().
 host_key(Name) ->
     case binary:split(Name, <<"@">>) of

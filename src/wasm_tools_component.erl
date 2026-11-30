@@ -2,6 +2,9 @@
 -moduledoc """
 Read, load and hold a component, and name its exports as tools.
 
+This module is internal: you reach it through `wasm_tools`, and it can change
+in any release. The README lists the supported API.
+
 `inspect/1` and `load/2` read the bytes in a process of their own, with a size
 cap, a heap limit and a timeout, so a hostile or broken component cannot hurt
 the caller. They take the component's interface from erlang_wasm's

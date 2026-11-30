@@ -36,6 +36,12 @@ Canonical ABI, WASI and limits stay there; a gap there is fixed there.
 | `wasm_tools_json` | JSON Schema, and JSON to native values and back |
 | `wasm_tools_mcp` | the barrel_mcp adapter: registration, the handler, result mapping |
 
+The supported API is `wasm_tools`, `wasm_tools_host`, `wasm_tools_json` and
+`wasm_tools_mcp`, their documented functions only (the README, "Supported
+API"); `ex_doc` groups them as API and the other four as internals. When users
+need a function of an internal module, add one to `wasm_tools` that delegates to
+it, as `authorize/2` does, and give helpers that modules share `-doc false`.
+
 | test suite | covers |
 | --- | --- |
 | `wasm_tools_SUITE` | the public API on one component |
