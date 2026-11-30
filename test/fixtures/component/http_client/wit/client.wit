@@ -1,0 +1,12 @@
+package example:http-client;
+
+/// Fetch a URL with an outbound wasi:http GET.
+world client {
+    record response {
+        status: u16,
+        body: string,
+    }
+
+    /// GET `url` (http or https) and return the status and the body as text.
+    export fetch: func(url: string) -> result<response, string>;
+}

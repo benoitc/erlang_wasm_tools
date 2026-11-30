@@ -1,0 +1,20 @@
+package example:multi@1.0.0;
+
+/// Integer operations.
+interface math {
+    add: func(a: s32, b: s32) -> s32;
+    negate: func(a: s32) -> s32;
+}
+
+/// String operations.
+interface text {
+    upper: func(s: string) -> string;
+    length: func(s: string) -> u32;
+}
+
+/// Two versioned interfaces and one function of the world.
+world multi {
+    export math;
+    export text;
+    export version: func() -> string;
+}

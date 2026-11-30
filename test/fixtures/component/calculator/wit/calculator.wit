@@ -1,0 +1,10 @@
+package example:calculator;
+
+/// A calculator with two operations.
+world calculator {
+    /// Add two integers. Wraps on overflow.
+    export add: func(a: s32, b: s32) -> s32;
+
+    /// Multiply two integers. Wraps on overflow.
+    export multiply: func(a: s32, b: s32) -> s32;
+}

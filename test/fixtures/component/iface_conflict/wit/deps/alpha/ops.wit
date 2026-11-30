@@ -1,0 +1,5 @@
+package example:alpha@1.0.0;
+
+interface ops {
+    run: func(x: u32) -> u32;
+}

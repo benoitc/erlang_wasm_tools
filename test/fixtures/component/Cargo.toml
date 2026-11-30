@@ -1,0 +1,23 @@
+# The Rust sources of the test components. One workspace, so the fixtures share
+# one lock file and one target directory. Build them with
+# `scripts/build-fixtures.sh`; the built `.component.wasm` files are committed.
+[workspace]
+resolver = "2"
+members = [
+    "calculator",
+    "data_transform",
+    "multi_iface",
+    "iface_conflict",
+    "http_client",
+    "custom_host",
+    "limits",
+]
+
+[workspace.dependencies]
+wit-bindgen = "0.62"
+wasi = "0.14"
+
+[profile.release]
+opt-level = "s"
+strip = true
+panic = "abort"

@@ -1,0 +1,58 @@
+package example:data;
+
+/// Functions over every kind of value a component can take and return.
+world transform {
+    record person {
+        name: string,
+        age: u8,
+        email: option<string>,
+        tags: list<string>,
+    }
+
+    variant validation-error {
+        empty-name,
+        too-old(u8),
+        bad-email(string),
+    }
+
+    variant shape {
+        circle(f64),
+        rect(tuple<f64, f64>),
+        point,
+    }
+
+    enum unit { metric, imperial }
+
+    flags perms { read, write, exec }
+
+    record summary {
+        count: u32,
+        sum: f64,
+        min: option<f64>,
+        max: option<f64>,
+    }
+
+    /// Trim the name, lower-case the email and tags, sort and deduplicate tags.
+    export normalize: func(p: person) -> result<person, validation-error>;
+
+    /// The area of a shape, in square metres or square feet.
+    export area: func(s: shape, u: unit) -> f64;
+
+    /// Count, sum, minimum and maximum of a list of numbers.
+    export summarize: func(values: list<f64>) -> summary;
+
+    /// FNV-1a 64-bit hash of some bytes.
+    export checksum: func(data: list<u8>) -> u64;
+
+    /// The union of two permission sets.
+    export grant: func(current: perms, extra: perms) -> perms;
+
+    /// Split a string on a character.
+    export split: func(input: string, sep: char) -> list<string>;
+
+    /// The same 64 bits read as unsigned: -1 becomes 18446744073709551615.
+    export reinterpret: func(v: s64) -> u64;
+
+    /// Reverse a tuple.
+    export swap: func(t: tuple<u32, string, bool>) -> tuple<bool, string, u32>;
+}

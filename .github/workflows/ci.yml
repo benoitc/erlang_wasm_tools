@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29"
+          rebar3-version: "3.28"
+      - run: rebar3 compile
+      - run: rebar3 xref
+      # barrel_mcp, an optional application, exists only in the test profile.
+      - run: rebar3 as test dialyzer
+      - run: rebar3 lint
+      - run: rebar3 ct
+
+  # The default profile must build without barrel_mcp: a project that does not
+  # use MCP never fetches it.
+  without-mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29"
+          rebar3-version: "3.28"
+      - run: rebar3 compile
+      - run: test ! -e _build/default/lib/barrel_mcp

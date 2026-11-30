@@ -1,0 +1,15 @@
+package example:app;
+
+/// A key-value store the host application provides.
+interface kv {
+    get: func(key: string) -> option<string>;
+    put: func(key: string, value: string);
+}
+
+/// A guest that reads and writes through the host's store.
+world app {
+    import kv;
+
+    /// Read `key`, mark it as seen, and return `key=value` (or `key=none`).
+    export run: func(key: string) -> string;
+}
