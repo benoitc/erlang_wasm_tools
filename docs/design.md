@@ -5,10 +5,11 @@ application: a library that lets an Erlang or Elixir application load a WebAssem
 component, call its exports with native values, and optionally expose them as MCP tools
 through `barrel_mcp`. Read it before you change the architecture or the public API, or
 to know why a choice was made. It was written before any code, on 2026-11-29, and
-approved as the plan for the first release. Section 1 records what erlang_wasm and
-barrel_mcp offered at that date, verified in their source; everything after it is the
-design. Where the code later departs from it, the code and its guides win, and this
-page should be updated.
+approved as the plan for the first release; it now holds the decisions and their
+reasons. What erlang_wasm and barrel_mcp offered on that date, and the phased plan
+that built 0.1.0, are kept as written in the 2026-11-29 proposal,
+`docs/history/2026-11-29-proposal.md`. Where the code later departs from this page,
+the code and its guides win, and this page should be updated.
 
 Sources: erlang_wasm 0.14.0 (main at f47af10), barrel_mcp 4.8.1 (main at 1eec6e3),
 microsoft/wassette 85048c4 (v0.8.1), Extism manifest docs (extism 1.21), hex.pm API.
@@ -21,47 +22,12 @@ Decisions taken by the maintainer:
 - Observability: an `observer` callback plus per-registry counters. No new dependency.
 - erlang_wasm changes land first (release 0.15.0); wasm_tools 0.1 builds on that release.
 
-## 1. What exists today (verified in source)
+## 1. Starting point
 
-erlang_wasm 0.14.0, supported API unless marked internal:
-
-| need | where | state |
-| --- | --- | --- |
-| decode once, instantiate many | `wasm_component:prepare/1`, `instantiate/3` | ok |
-| typed call | `wasm_component:call/4`, signature written by hand, not checked against the binary | ok |
-| Erlang values | record = map with binary keys, variant `{Name, Payload}`, enum binary, option `none \| {some, V}`, result `{ok, V} \| {error, E}`, flags `[binary()]`, `list<u8>` binary, char integer | ok |
-| export names | `exports/1`, top level only | partial |
-| export signatures with parameter names | none public. `wasm_component_link:resource_info/2` (internal) has sigs; parameter names dropped (wasm_component_types.erl:371); world-level named types stay `{typeref, N}`; composed components give no sigs; no async flag | missing |
-| imports with sigs | `wasm_component_types:import_interfaces/1` (internal) | internal |
-| custom sections (package-docs) | skipped (wasm_component.erl:237) | missing |
-| argument checks | integers masked, not range-checked (wasm_canon.erl:113-125): 256 as `u8` becomes 0; UTF-8 and chars unchecked; a wrong shape becomes `malformed/internal` | bug |
-| WASI 0.2, deny by default | `wasi_preview2:command/1`: no mounts, empty env, stdio discarded, no wasi:sockets without `network`; clocks and random always on | ok |
-| network grant | addresses or CIDR plus ports, never names (`wasi_net`). One `network` key feeds both wasi:sockets and wasi:http (wasi_preview2.erl:387-401). wasi:http resolves a name only with `resolve => allow`, which also opens DNS lookups to the guest | ok, no host-name policy |
-| host imports | `#{{Iface, Func} => wasm_component:import_fun(Sig, Fun)}`; a missing one is `{error, {unresolved_import, _}}` at instantiate | ok |
-| limits | flat instantiate opts `fuel`, `max_memory_pages`, `max_depth`, `max_host_calls`; `wasm_limits:untrusted/0`; `timeout` only in workers; an inline call stops only when its process is killed; finite fuel forces the interpreter | ok |
-| cleanup on kill | pages, sockets, HTTP/1 connections, async tasks freed when the owning process dies; guest code reads only its own message tags, so only exit signals stop it | ok |
-| core module cache | keyed by sha256; evicted when no process holds it; 50 loads/s node-wide; `hold/1` pins while the calling process lives | ok |
-| component worker | none; `wasm_instance_worker` is core-only (unbounded queue, a queued caller's timeout kills the worker serving another call) | not needed |
-| stateful | `wasm_actor`: send-only, no deadline | later |
-| scripts | `wasm_script_worker` with JS, Python, Lua adapters; JSON in and out; 1.2 to 2 ms overhead per request | later |
-| observability | no telemetry, no hooks, no fuel-used readout | missing |
-
-barrel_mcp 4.8.1:
-
-| need | state |
-| --- | --- |
-| register and remove tools at runtime with schemas, title, annotations | `reg_tool/4`, `unreg_tool/1`: ok |
-| one handler for many tools | arity-2 handler gets `tool_name` in Ctx: ok |
-| a process per call, killed on timeout and cancel | timeout kills; `notifications/cancelled` sends `{cancel, ReqId}`, kills after 5 s: ok. `tasks/cancel` and session DELETE never kill |
-| structured output, tool errors | `{structured, Data, Content}`, `{tool_error, Content}`: ok |
-| list_changed | automatic, to every session: ok, not scoped |
-| scope | one registry per node; a same-name registration silently overwrites (barrel_mcp_registry.erl:671), so a component could replace an application's native tool; a registry restart wipes every tool: gap |
-| ownership | none, tools stay until `unreg_tool`: gap |
-| per-tool data | unknown options dropped, handler is MFA only: gap |
-| authorization | `visible/4` filters tools/list only; tools/call is not checked: gap |
-| input validation | opt-in, schema recompiled per call: not used by us |
-
-Hex: `erlang_wasm_tools` and `wasm_tools` both free (hex.pm API 404, 2026-11-29).
+What erlang_wasm 0.14.0 and barrel_mcp 4.8.1 offered on 2026-11-29, verified in
+their source, is in the proposal as written (`docs/history/2026-11-29-proposal.md`).
+Section 10 lists the gaps wasm_tools needed closed; erlang_wasm 0.15.0 and
+barrel_mcp 4.9.0 closed them.
 
 ## 2. Comparison
 
@@ -329,11 +295,12 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   metadata; annotations from metadata (`read_only`, `destructive`, `idempotent`), with
   `openWorldHint` set when network or http is granted. barrel_mcp's tool `timeout` is set
   above ours so our timeout answers first. `register` checks `barrel_mcp:version/0`.
-- Until barrel_mcp authorizes tools/call (B3), the handler re-checks the caller with
-  `visible/4`. Tenants are separated by listener, `visible/4` and namespaces until scoped
-  tool sets exist (B4).
-- If B1 and B5 are not accepted, the fallback is a small lazily started process that owns
-  the dispatch table, monitors owners and checks names before registering.
+- barrel_mcp checks `visible/4` on tools/call as on tools/list (B3), so the handler does
+  not check again. Tenants are separated by listener, `visible/4` and namespaces until
+  scoped tool sets exist (B4).
+- B1 and B5 landed, so the adapter has no process of its own. Without them, the fallback
+  was a small lazily started process that owns the dispatch table, monitors owners and
+  checks names before registering.
 
 ## 9. Observability
 
@@ -349,9 +316,9 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
 
 ## 10. Required changes upstream
 
-Each upstream repository gets one branch and one pull request, with one commit per
-change below, each commit with its tests and docs, and one CHANGELOG section. Phase 0
-writes the prompt that drives each of them, so both run in parallel.
+What wasm_tools needed from erlang_wasm and barrel_mcp, and why. Each change went
+upstream as one commit with its tests and docs; how they were planned is in the
+proposal as written (`docs/history/2026-11-29-proposal.md`).
 
 erlang_wasm, released as 0.15.0:
 - **E1** `wasm_component:describe/1` (bytes or prepared): exports with qualified name,
@@ -434,36 +401,15 @@ erlang_wasm_tools/
 No `wasm_tools_app` or `wasm_tools_sup`. Estimate: about 2,000 lines in wasm_tools,
 about 700 in erlang_wasm, about 200 in barrel_mcp, tests excluded.
 
-## 13. Plan (nothing merged without the maintainer's review)
+## 13. After 0.1
 
-One prompt per project, one branch and one pull request per project, one commit per
-step. The three run in parallel sessions.
-
-- **Phase 0** (done): this page; the test components in `test/fixtures/component/`
-  (one cargo workspace built by `scripts/build-fixtures.sh` with plain cargo and the
-  wasm-tools CLI: `calculator` and `http_client` for `wasm32-wasip2`;
-  `data_transform`, `multi_iface`, `iface_conflict`, `custom_host` and `limits` for
-  `wasm32-unknown-unknown`; erlang_wasm's `vectors`, `counter`, `hostcall` and
-  `asyncval` copied), all smoke-tested against erlang_wasm 0.14.0; and the three
-  prompts:
-  - `~/Projects/erlang_wasm_component_tools_prompt.md`: erlang_wasm, branch
-    `component-tools` off 0.14.0, seven commits (E1 describe, E2 argument checks, E4
-    HTTP grant and hook, E3 custom sections, E5 memory-limit context, E6 h1 0.13, E7 HTTP peer close).
-  - `~/Projects/barrel_mcp_dynamic_tools_prompt.md`: barrel_mcp, branch
-    `dynamic-tools` off 4.8.1, four commits (B1 owner and exclusive names, B5 tool data,
-    B3 visibility on tools/call, B2 batch registration).
-  - `~/Projects/erlang_wasm_tools_prompt.md`: this repository, branch
-    `first-release`, every step to 0.1.0 (this page and the fixtures, the native API,
-    the MCP adapter, docs and examples), built against the two upstream branches
-    through git dependencies, switched to their Hex releases before 0.1.0.
-- **Phase 1, in parallel**: each prompt in its own session. Before each release, the
-  `docs-maintainability-review` plan goes to the maintainer (erlang_wasm 0.15.0,
-  barrel_mcp 4.9.0, wasm_tools 0.1.0).
-- **Later, not 0.1**: snapshots for components with heavy initialisation; stateful tools
-  on `wasm_actor`; scripts and core modules with an explicit descriptor interface (same
-  schema and codec); async and stream exports; a bounded call queue; a JSON manifest;
-  `wasi:config`; OCI and remote loaders; a progress host interface; management tools over
-  MCP with a registry ceiling (off by default, behind a scope); the compiled tier.
+How 0.1.0 was planned and built, in phases, is in the proposal as written
+(`docs/history/2026-11-29-proposal.md`). Left for later, not 0.1: snapshots for
+components with heavy initialisation; stateful tools on `wasm_actor`; scripts and core
+modules with an explicit descriptor interface (same schema and codec); async and stream
+exports; a bounded call queue; a JSON manifest; `wasi:config`; OCI and remote loaders; a
+progress host interface; management tools over MCP with a registry ceiling (off by
+default, behind a scope); the compiled tier.
 
 ## 14. Testing strategy
 
@@ -520,4 +466,3 @@ CONTRIBUTING; `features.md` with the tested toolchains and the support matrix.
   snapshots or reuse come later, after measurement.
 - The module cache allows 50 loads per second per node; holders keep loads at one per
   component, and the lifecycle guide makes the owner explicit.
-- If B1 and B5 are not accepted, wasm_tools_mcp gains the small process of section 8.
