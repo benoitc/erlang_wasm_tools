@@ -30,6 +30,11 @@ rebar3 ex_doc          # no warning in its output
 proves wasm_tools builds without it. Dialyzer runs in the test profile, where it
 is.
 
+The docs site is set up in `ex_doc.config`: a new page goes in its `extras` and
+in one of its `groups_for_extras`. The README is read on GitHub and on HexDocs,
+so its header is plain HTML with absolute links: ex_doc does not read Markdown
+inside HTML.
+
 The benchmarks are not among the checks:
 
 ```sh

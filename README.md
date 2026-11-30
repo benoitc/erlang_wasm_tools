@@ -1,46 +1,58 @@
-# erlang_wasm_tools
+<div align="center">
+  <h1 align="center">erlang_wasm_tools</h1>
+  <p><b>Load WebAssembly components and call them as tools from Erlang, Elixir and MCP</b></p>
+  <p>
+    <a href="https://hexdocs.pm/erlang_wasm_tools/quick-start.html">Quick start</a> |
+    <a href="https://hexdocs.pm/erlang_wasm_tools">Documentation</a> |
+    <a href="https://hexdocs.pm/erlang_wasm_tools/features.html">Features</a> |
+    <a href="https://hexdocs.pm/erlang_wasm_tools/changelog.html">Changelog</a> |
+    <a href="https://hexdocs.pm/erlang_wasm_tools/contributing.html">Contributing</a>
+  </p>
+</div>
 
-Load WebAssembly components and call their exports as tools from Erlang, Elixir
-and MCP.
+> [!WARNING]
+> **Early development**: this project is not production ready. 0.1.0 is its
+> first release: the API, the defaults and the error terms may change between
+> 0.x releases, and erlang_wasm, the runtime underneath, is young too. Pin an
+> exact version, and check [Features] before you rely on something.
 
-You write a function once, in any language that builds a WebAssembly
-component, and call it from your application with native Erlang values: no
-type declarations, no server to run, no glue code. The same tools can be
-exposed to MCP clients, such as AI agents, through
-[barrel_mcp](https://github.com/barrel-platform/barrel_mcp).
+## Why wasm_tools?
 
-The repository is `erlang_wasm_tools`, the OTP application `wasm_tools`, and the
-Hex package `erlang_wasm_tools`, so it is not mistaken for the Bytecode Alliance
-`wasm-tools` CLI. It runs on [erlang_wasm](https://github.com/benoitc/erlang_wasm),
-a WebAssembly runtime written in Erlang: no native runtime, no ports.
+- **No glue code**: you call a component's functions with ordinary Erlang
+  values. wasm_tools reads their names and types from the component, and refuses
+  a value that does not fit before the component runs.
+- **Reusability**: a component is a standard WebAssembly component, with nothing
+  specific to Erlang or MCP in it. You build it in Rust, Python or JavaScript,
+  and the same file runs here and in wasmtime.
+- **Security**: each call runs in a fresh instance, in a process of its own,
+  with a deadline and limits on work, memory and heap. A component reaches only
+  the directories, variables and hosts you grant it.
+- **MCP when you want it**: the same tools can be exposed to AI agents through
+  [barrel_mcp], with no MCP code in the component.
 
-<!-- check: run -->
-```erlang
-{ok, Calc} = wasm_tools:load({file, "test/fixtures/component/calculator.component.wasm"}),
-{ok, 42} = wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 20, <<"b">> => 22}),
-{ok, #{input := _InputSchema}} = wasm_tools:schema(Calc, <<"add">>),
-ok = wasm_tools:unload(Calc).
+## Architecture
+
+```text
+  your Erlang or Elixir code            MCP clients (AI agents)
+              |                                   |
+              |                              barrel_mcp
+              |                                   |
+              |                            wasm_tools_mcp
+              |                                   |
+              +----------- wasm_tools ------------+
+                    names, calls, registries,
+                   capabilities, limits, JSON
+                               |
+                          erlang_wasm
+             a WebAssembly runtime written in Erlang
+                               |
+                    your WebAssembly components
 ```
 
-## When to use it
+wasm_tools runs on [erlang_wasm]: no native runtime, no port, no NIF.
+[Architecture](docs/architecture.md) maps each box to its module.
 
-Use `wasm_tools` when you want to:
-
-- call a component's functions without writing their types: it reads them from
-  the component;
-- run each call in a fresh instance with a deadline, a cancel and limits on
-  fuel, memory and heap;
-- grant a component a directory, some variables or some hosts by name, and
-  nothing else;
-- give a component functions of your application (host interfaces);
-- manage many components together, bound how many calls run at once, and count
-  them;
-- expose components to MCP clients.
-
-Use erlang_wasm's `wasm_component` directly when you need the instance itself:
-resources that live across calls, streams, or control over instantiation.
-
-## Install
+## Installation
 
 rebar3:
 
@@ -54,8 +66,101 @@ Mix:
 {:wasm_tools, "~> 0.1", hex: :erlang_wasm_tools}
 ```
 
-Add `barrel_mcp` (4.9 or later) as well if you expose tools through MCP.
-wasm_tools needs Erlang/OTP 29 or later.
+wasm_tools needs Erlang/OTP 29 or later. Add `barrel_mcp` (4.9 or later) as
+well if you expose tools through MCP. The OTP application is `wasm_tools`; the
+Hex package is `erlang_wasm_tools`, so it is not mistaken for the Bytecode
+Alliance `wasm-tools` CLI.
+
+## Using wasm_tools
+
+Start the application and load a component. This repository and the Hex package
+ship a calculator built from Rust; [Write your first component] shows how.
+
+<!-- check: run -->
+```erlang
+{ok, _} = application:ensure_all_started(wasm_tools),
+{ok, Calc} = wasm_tools:load({file, "test/fixtures/component/calculator.component.wasm"}).
+```
+
+Call one of its functions with Erlang values:
+
+<!-- check: run -->
+```erlang
+wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 20, <<"b">> => 22}).
+%% => {ok, 42}
+```
+
+A value that does not fit the function's type is refused, by name, before the
+component runs:
+
+<!-- check: run -->
+```erlang
+{error, #{class := argument, ctx := #{path := Path}}} =
+    wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 1 bsl 40, <<"b">> => 1}),
+Path.
+%% => [<<"a">>]
+```
+
+Each function has a JSON Schema, for an agent or a form:
+
+<!-- check: run -->
+```erlang
+{ok, #{input := Input}} = wasm_tools:schema(Calc, <<"add">>),
+maps:get(<<"required">>, Input).
+%% => [<<"a">>, <<"b">>]
+```
+
+With barrel_mcp running, one call exposes the calculator to MCP clients, as the
+tools `calculator_add` and `calculator_multiply` ([MCP] shows a whole server):
+
+```erlang
+{ok, Exposed} = wasm_tools_mcp:register(Calc, #{namespace => <<"calculator">>}).
+```
+
+When you are done, unload it:
+
+<!-- check: run -->
+```erlang
+ok = wasm_tools:unload(Calc).
+```
+
+## When to use it
+
+Use `wasm_tools` when you want to:
+
+- call a component's functions without writing their types;
+- run each call in a fresh instance with a deadline, a cancel and limits on
+  fuel, memory and heap;
+- grant a component a directory, some variables or some hosts by name, and
+  nothing else;
+- give a component functions of your application (host interfaces);
+- manage many components together, bound how many calls run at once, and count
+  them;
+- expose components to MCP clients.
+
+Use erlang_wasm's `wasm_component` directly when you need the instance itself:
+resources that live across calls, streams, or control over instantiation.
+
+## Documentation
+
+| to | read |
+| --- | --- |
+| call a component in five minutes | [Quick start] |
+| build a component | [Write your first component] |
+| call one component | [Call a component](docs/call-a-component.md) |
+| manage many, in your supervision tree | [Registries](docs/registries.md) |
+| decide what a component may reach | [Capabilities and security](docs/capabilities.md) |
+| give it functions of your application | [Host interfaces](docs/host-interfaces.md) |
+| know who owns what, and what stops when | [Lifecycle](docs/lifecycle.md) |
+| expose tools to AI agents | [MCP] |
+| use it from Elixir | [Elixir](docs/elixir.md) |
+| watch it in production | [Observability](docs/observability.md) |
+| send and receive JSON | [JSON mapping](docs/json.md) |
+| know what is supported, and with which toolchains | [Features] |
+| know what a call costs | [Benchmarks](docs/benchmarks.md) |
+| change the library | [Architecture](docs/architecture.md), [Contributing] |
+
+The published documentation is on [HexDocs][Documentation].
 
 ## Supported API
 
@@ -75,25 +180,22 @@ documentation. Their pages explain options the API takes, such as the
 capabilities and limits in `wasm_tools_policy`, but do not call them: they can
 change in any release.
 
-## Read next
+## Contributing
 
-| to | read |
-| --- | --- |
-| call a component in five minutes | [Quick start](docs/quick-start.md) |
-| build a component | [Write your first component](docs/first-component.md) |
-| call one component | [Call a component](docs/call-a-component.md) |
-| manage many, in your supervision tree | [Registries](docs/registries.md) |
-| decide what a component may reach | [Capabilities and security](docs/capabilities.md) |
-| give it functions of your application | [Host interfaces](docs/host-interfaces.md) |
-| know who owns what, and what stops when | [Lifecycle](docs/lifecycle.md) |
-| expose tools to AI agents | [MCP](docs/mcp.md) |
-| use it from Elixir | [Elixir](docs/elixir.md) |
-| watch it in production | [Observability](docs/observability.md) |
-| send and receive JSON | [JSON mapping](docs/json.md) |
-| know what is supported | [Features](docs/features.md) |
-| know what a call costs | [Benchmarks](docs/benchmarks.md) |
-| change the library | [Architecture](docs/architecture.md), [Contributing](CONTRIBUTING.md) |
+[Contributing] gives the checks every change passes and the rules a review
+holds you to; [Architecture](docs/architecture.md) tells you where the code for
+each part lives.
 
 ## License
 
-Apache-2.0.
+Apache-2.0, in the `LICENSE` file.
+
+[Quick start]: docs/quick-start.md
+[Documentation]: https://hexdocs.pm/erlang_wasm_tools
+[Features]: docs/features.md
+[Changelog]: CHANGELOG.md
+[Contributing]: CONTRIBUTING.md
+[Write your first component]: docs/first-component.md
+[MCP]: docs/mcp.md
+[barrel_mcp]: https://github.com/barrel-platform/barrel_mcp
+[erlang_wasm]: https://github.com/benoitc/erlang_wasm
