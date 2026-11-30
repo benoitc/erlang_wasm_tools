@@ -21,7 +21,8 @@ Decisions taken by the maintainer:
 - Tool names are joined with `_` (`calculator_ops_add`).
 - Observability: an `observer` callback plus per-registry counters. No new dependency.
 - erlang_wasm changes land first (released in 0.15.0); wasm_tools 0.1 requires 0.15.1,
-  which also fixes the component linker for components that embed an interpreter.
+  which also fixes the component linker for components that embed an interpreter,
+  and 0.1.1 also accepts 0.16 (`>= 0.15.1 and < 0.17.0`).
 
 ## 1. Starting point
 
@@ -373,11 +374,13 @@ barrel_mcp, released as 4.9.0 before the MCP phase:
   {applications, [kernel, stdlib, wasm, barrel_mcp]}, {optional_applications,
   [barrel_mcp]}, ...]}`, the pattern erlang_wasm already uses (`{pkg_name, erlang_wasm}`,
   optional `common_test`, and `{h1, ..., {pkg, erlang_h1}}` in its deps).
-- `rebar.config`: `{deps, [{wasm, "~> 0.15.1", {pkg, erlang_wasm}}]}`; barrel_mcp
-  (`~> 4.9`) only in the `test` profile. rebar3_hex publishes default-profile deps
-  only, so the package requires erlang_wasm alone. `wasm_tools_mcp` makes only remote calls (no include, no
-  behaviour), so it compiles without barrel_mcp; xref and dialyzer see it through the
-  test profile.
+- `rebar.config`: `{deps, [{wasm, ">= 0.15.1 and < 0.17.0", {pkg, erlang_wasm}}]}`:
+  the floor is the release with the linker fix, and the next 0.x minor release
+  stays out until it is tried, as one may change the API. barrel_mcp (`~> 4.9`)
+  only in the `test` profile. rebar3_hex publishes default-profile deps only, so
+  the package requires erlang_wasm alone. `wasm_tools_mcp` makes only remote
+  calls (no include, no behaviour), so it compiles without barrel_mcp; xref and
+  dialyzer see it through the test profile.
 - Users: rebar3 `{wasm_tools, "~> 0.1", {pkg, erlang_wasm_tools}}`, plus `barrel_mcp`
   for MCP; mix `{:wasm_tools, "~> 0.1", hex: :erlang_wasm_tools}`.
 - OTP 29 or later (erlang_wasm's minimum). License Apache-2.0, like erlang_wasm.
