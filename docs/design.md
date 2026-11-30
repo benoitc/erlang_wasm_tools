@@ -235,8 +235,9 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   destroy, reply. The watchdog tells the caller why a runner died (deadline, heap limit,
   owner gone).
 - **Cost**: two spawns (a few microseconds) on top of instantiate and call (a WASI 0.2
-  component cold run is about 810 us today). The benchmarks measure it against direct
-  erlang_wasm use; pooling or snapshots only if the numbers ask for it.
+  component cold run was about 810 us on erlang_wasm 0.14.0, when this was written).
+  [Benchmarks](benchmarks.md) measures it against direct erlang_wasm use; pooling or
+  snapshots only if the numbers ask for it.
 - **Admission**: a registry call checks out the tool from the registry process (one
   message), which counts active calls against `max_concurrency` and refuses with
   `class := overloaded`; the slot is released when the runner ends or its caller dies.
@@ -468,7 +469,8 @@ CONTRIBUTING; [Features](features.md) with the tested toolchains and the support
   an encoded WIT package (`wasm-tools component wit wit/ --wasm`). So most components
   carry no guest docs, and descriptions come from the application's metadata, which is
   also the safe default for MCP.
-- A WASI 0.2 component costs about 810 us per cold call; if that is too slow for a use,
+- A WASI 0.2 component cost about 810 us per cold call on erlang_wasm 0.14.0
+  ([Benchmarks](benchmarks.md) has today's figures); if that is too slow for a use,
   snapshots or reuse come later, after measurement.
 - The module cache allows 50 loads per second per node; holders keep loads at one per
   component, and the lifecycle guide makes the owner explicit.

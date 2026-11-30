@@ -1,0 +1,7 @@
+== tc_rust1: start 2026-11-30 18:37:32, load averages { 0.90 1.46 1.70 }
+=WARNING REPORT==== 30-Nov-2026::18:37:32.504286 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+erlang_wasm 0.16.0, OTP 29
+calculator (wasm32-wasip2) add: us min 190 median 196 p95 237
+multi_iface (wasm32-unknown-unknown + component new) math_add: us min 250 median 259 p95 310
+== tc_rust1: end 2026-11-30 18:37:32, exit 0, load averages { 0.91 1.46 1.70 }

@@ -56,16 +56,19 @@ Each was checked on 2026-11-30 by building the calculator WIT
 (`test/fixtures/component/calculator/wit/calculator.wit`) or by running the
 component as published, then inspecting, loading and calling it with
 wasm_tools on erlang_wasm 0.15.1 and on 0.16.0, under the default limits. The
-times were measured on 0.15.1, on the machine of [Benchmarks](benchmarks.md),
-for one caller; "the next ten" are the ten calls after the first.
+times were measured twice on 0.16.0, on the machine of [Benchmarks](benchmarks.md),
+for one caller; "the next ten" are the ten calls after the first, and a range
+covers both runs. A value in parentheses is the previous measurement (an Apple
+M4 Pro, erlang_wasm 0.15.1), given where the new one moved past the spread
+between runs; the raw output is in `bench/results/2026-11-30-mini01/`.
 
 | toolchain | result |
 | --- | --- |
-| Rust, `cargo build --target wasm32-wasip2`, wit-bindgen 0.62 | works; a call of the calculator takes 0.25 ms (median of 200) |
-| Rust, `wasm32-unknown-unknown` and `wasm-tools component new` (wasm-tools 1.256.0) | works; a call of `multi_iface`'s `math_add` takes 0.31 ms (median of 200) |
-| JavaScript, jco 1.42.0 with componentize-js 0.24.0 | works: the 12.0 MB component loads in 3.5 s; its first call takes 63 ms, the next ten 25 to 34 ms |
-| Python, componentize-py 0.25.1 | works: the 18.3 MB component loads in 1.5 s; its first call takes 136 ms, the next ten 100 to 104 ms |
-| Wassette's `fetch-rs`, as published (18.1 MB debug build) | works unchanged with an `http` grant: it fetches and converts HTML in 116 ms the first time and 49 to 60 ms after; a host not granted is refused in 10 ms |
+| Rust, `cargo build --target wasm32-wasip2`, wit-bindgen 0.62 | works; a call of the calculator takes 0.20 ms, median of 200 (0.25 ms) |
+| Rust, `wasm32-unknown-unknown` and `wasm-tools component new` (wasm-tools 1.256.0) | works; a call of `multi_iface`'s `math_add` takes 0.26 ms, median of 200 (0.31 ms) |
+| JavaScript, jco 1.42.0 with componentize-js 0.24.0 | works: the 12.0 MB component loads in 1.9 to 2.0 s (3.5 s); its first call takes 42 to 48 ms (63 ms), the next ten 19 to 23 ms (25 to 34 ms) |
+| Python, componentize-py 0.25.1 | works: the 18.3 MB component loads in 1.1 to 1.2 s (1.5 s); its first call takes 102 ms (136 ms), the next ten 79 to 87 ms (100 to 104 ms) |
+| Wassette's `fetch-rs`, as published (18.1 MB debug build) | works unchanged with an `http` grant: it fetches and converts HTML in 78 to 83 ms the first time (116 ms) and 36 to 38 ms after (49 to 60 ms); a host not granted is refused in 8 ms (10 ms) |
 | Wassette's `get-weather-js`, `github-js` | do not load: they import `wasi:config/store`, which erlang_wasm does not provide (checked on 0.15.0; neither 0.15.1 nor 0.16.0 adds such a host) |
 
 Before 0.15.1, erlang_wasm took minutes to link a component that embeds an

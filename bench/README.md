@@ -1,0 +1,41 @@
+# Measurements
+
+This directory keeps what you need to check the figures of
+`docs/benchmarks.md` and of the toolchain rows of `docs/features.md`, or to
+take them again: the scripts that are not in the test suites, and the raw
+output of each run. You need it when you review a speed claim or measure after
+a change; to use wasm_tools you do not.
+
+## What is here
+
+| path | what |
+| --- | --- |
+| `results/<date>-<machine>/` | the raw output of each run: what ran, its output, and the load averages (1, 5 and 15 minutes) at its start and end |
+| `scripts/measure.sh` | runs one measurement from the repository and keeps its output, with the load averages, in `results` |
+| `scripts/toolchains.sh` | the toolchain rows, one run at a time, each after the machine has been quiet for 30 s |
+| `scripts/heapfloor.erl`, `scripts/floortp.erl` | the heap floor tables |
+| `scripts/probe_tc.erl`, `scripts/probe_rust.erl`, `scripts/probe_fetch3.erl` | the toolchain rows: load, first call, and the calls after it |
+
+The suite tables come from `test/wasm_tools_bench_SUITE.erl`.
+
+## Take them again
+
+1. Use a machine where nothing else runs, and note its chip, cores, memory, OS,
+   OTP release and erlang_wasm version.
+2. Build the test profile once, so that nothing is fetched or compiled while
+   you measure: `rebar3 as test compile`.
+3. Compile the scripts into a directory next to the repository, for example
+   `erlc -o ../probes bench/scripts/*.erl`, and put there the components the
+   toolchain rows use: the Python and JavaScript calculators, built as
+   `docs/features.md` says, and Wassette's `fetch_rs.wasm`. `measure.sh` and
+   `toolchains.sh` expect the repository in `~/wasm_tools_bench/repo` and the
+   scripts in `~/wasm_tools_bench/probes`; change those paths for yours.
+4. Run one measurement at a time, through `measure.sh`, and run it again when
+   the 5-minute load average is 8 or more at its start or end:
+
+   ```sh
+   bench/scripts/measure.sh bench1 zsh -lc "rebar3 ct --suite=test/wasm_tools_bench_SUITE --group=bench"
+   ```
+
+5. Run the suite three times, to know the spread between runs, and copy the
+   tables into `docs/benchmarks.md`.

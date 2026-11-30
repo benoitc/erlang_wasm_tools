@@ -1,0 +1,10 @@
+== tc_fetch2: start 2026-11-30 18:40:10, load averages { 0.49 1.06 1.49 }
+=WARNING REPORT==== 30-Nov-2026::18:40:10.265344 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+exports [<<"fetch">>]
+load 336 ms
+fetch granted, first 78 ms, next 10 sorted [36,36,37,38,38,38,38,38,38,38] ms
+default limits: {ok,{ok,<<"# Hello\n\nfrom a test server">>}} in 52 ms (load included)
+fetch not granted: {ok,{error,<<"ErrorCode::HttpRequestDenied">>}} in 8 ms
+schema {"additionalProperties":false,"properties":{"url":{"type":"string"}},"required":["url"],"type":"object"}
+== tc_fetch2: end 2026-11-30 18:40:11, exit 0, load averages { 0.49 1.06 1.49 }
