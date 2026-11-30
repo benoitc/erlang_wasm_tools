@@ -99,14 +99,14 @@ The process that starts a call owns it: only that process can `await/2` or
 """.
 -spec start(tool(), #{binary() => term()} | term(), opts()) ->
           {ok, job()} | {error, error()}.
-start(#{policy := Policy0, params := Params} = Tool, Args, Opts) ->
+start(#{policy := Policy0} = Tool, Args, Opts) ->
     Limits = case maps:find(timeout, Opts) of
                  {ok, T} -> maps:put(timeout, T, maps:get(limits, Opts, #{}));
                  error -> maps:get(limits, Opts, #{})
              end,
     case wasm_tools_policy:clamp(Policy0, Limits) of
         {ok, Policy} ->
-            case ordered_args(Params, Args) of
+            case checked_args(Tool, Args) of
                 {ok, Ordered} -> spawn_call(Tool#{policy := Policy}, Ordered, Opts);
                 {error, _} = E -> E
             end;
@@ -165,6 +165,20 @@ flush(Alias) ->
     end.
 
 %%% --------------------------------------------------------------- caller ---
+
+%% The arguments in order, each checked against its type as erlang_wasm will
+%% check it before lowering it, so a bad one is refused before anything is
+%% spawned and the guest never runs.
+checked_args(#{params := Params, result := Result}, Args) ->
+    case ordered_args(Params, Args) of
+        {ok, Ordered} ->
+            case wasm_component:check({[D || {_, D} <- Params], Result}, Ordered) of
+                ok -> {ok, Ordered};
+                {error, E} -> {error, normalize(E, Params)}
+            end;
+        {error, _} = E ->
+            E
+    end.
 
 %% The arguments in parameter order, from a map keyed by parameter name.
 ordered_args(Params, Args) when is_map(Args) ->

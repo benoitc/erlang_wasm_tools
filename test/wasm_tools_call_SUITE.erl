@@ -22,7 +22,8 @@ and then block, as a slow call would.
          heap_limit/1, fresh_instance_per_call/1, concurrent_calls/1,
          host_error_is_a_trap/1, missing_import/1, trap/1,
          http_peer_close_does_not_kill_the_call/1, only_the_owner/1,
-         observer_sees_each_outcome/1, observer_failure_does_not_fail_the_call/1]).
+         observer_sees_each_outcome/1, observer_failure_does_not_fail_the_call/1,
+         bad_values_never_reach_the_guest/1, memory_limit/1]).
 
 all() ->
     [calls_an_export, complex_types, missing_option_is_none, argument_errors, fuel,
@@ -31,7 +32,8 @@ all() ->
      registry_death_stops_the_runner, heap_limit, fresh_instance_per_call,
      concurrent_calls, host_error_is_a_trap, missing_import, trap,
      http_peer_close_does_not_kill_the_call, only_the_owner,
-     observer_sees_each_outcome, observer_failure_does_not_fail_the_call].
+     observer_sees_each_outcome, observer_failure_does_not_fail_the_call,
+     bad_values_never_reach_the_guest, memory_limit].
 
 init_per_suite(Config) ->
     {ok, _} = application:ensure_all_started(wasm),
@@ -281,6 +283,39 @@ observer_failure_does_not_fail_the_call(_) ->
     Add = tool("calculator", <<"add">>, [{<<"a">>, s32}, {<<"b">>, s32}], s32),
     Broken = fun(_, _, _) -> error(observer_bug) end,
     {ok, 3} = wasm_tools_call:call(Add, #{<<"a">> => 1, <<"b">> => 2}, #{observer => Broken}).
+
+%% A value that does not fit its type is refused by name, before any process
+%% is spawned: no runner, no start event.
+bad_values_never_reach_the_guest(_) ->
+    Test = self(),
+    Obs = #{observer => fun(E, _, _) -> Test ! {event, E} end},
+    Add = tool("calculator", <<"add">>, [{<<"a">>, s32}, {<<"b">>, s32}], s32),
+    {error, #{class := argument, kind := bad_argument,
+              ctx := #{path := [<<"b">>], got := 4294967296}}} =
+        wasm_tools_call:call(Add, #{<<"a">> => 1, <<"b">> => 4294967296}, Obs),
+    Person = {record, [{<<"name">>, string}, {<<"age">>, u8},
+                       {<<"email">>, {option, string}}, {<<"tags">>, {list, string}}]},
+    VErr = {variant, [{<<"empty-name">>, none}, {<<"too-old">>, u8},
+                      {<<"bad-email">>, string}]},
+    Normalize = tool("data_transform", <<"normalize">>, [{<<"p">>, Person}],
+                     {result, Person, VErr}),
+    {error, #{class := argument, ctx := #{path := [<<"p">>, <<"age">>]}}} =
+        wasm_tools_call:call(Normalize,
+                             #{<<"p">> => #{<<"name">> => <<"A">>, <<"age">> => 256,
+                                            <<"email">> => none, <<"tags">> => []}}, Obs),
+    {error, #{class := argument}} =
+        wasm_tools_call:call(Normalize,
+                             #{<<"p">> => #{<<"name">> => <<16#FF>>, <<"age">> => 1,
+                                            <<"email">> => none, <<"tags">> => []}}, Obs),
+    no_stray_messages().
+
+%% A guest that runs out of memory aborts, and the error says the limit did it.
+memory_limit(_) ->
+    Grow = tool("limits", <<"grow">>, [{<<"mib">>, u32}], u32, #{max_memory_pages => 64}),
+    {error, #{class := exhaustion, kind := memory_limit,
+              ctx := #{trap := unreachable, memory_limit := #{max_pages := 64}}}} =
+        wasm_tools_call:call(Grow, #{<<"mib">> => 8}, #{}),
+    {ok, _} = wasm_tools_call:call(Grow, #{<<"mib">> => 1}, #{}).
 
 %%% -------------------------------------------------------------- helpers ---
 

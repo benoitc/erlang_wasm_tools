@@ -144,10 +144,11 @@ fuel_stops_a_loop(_) ->
     {ok, _} = call(P, "limits", <<"spin">>, {[u64], u64}, [10]).
 
 %% Past `max_memory_pages', memory.grow returns -1 and a Rust guest aborts in
-%% its allocator: a trap, until erlang_wasm says the limit came first.
+%% its allocator: a trap, whose context says the limit refused a grow first.
 memory_limit_stops_growth(_) ->
     {ok, Small} = wasm_tools_policy:new(#{}, #{max_memory_pages => 64}),
-    {error, #{class := trap}} = call(Small, "limits", <<"grow">>, {[u32], u32}, [8]),
+    {error, #{class := trap, ctx := #{memory_limit := #{max_pages := 64}}}} =
+        call(Small, "limits", <<"grow">>, {[u32], u32}, [8]),
     {ok, Big} = wasm_tools_policy:new(#{}, #{max_memory_pages => 1024}),
     {ok, Pages} = call(Big, "limits", <<"grow">>, {[u32], u32}, [8]),
     ?assert(Pages > 128).
