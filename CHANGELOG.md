@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.1
+
+wasm_tools now runs on erlang_wasm 0.16, so an application on erlang_wasm 0.16
+can use it. Nothing changes in your code.
+
+- **erlang_wasm 0.16.** 0.1.0 accepted only erlang_wasm 0.15, so Mix refused a
+  project that also used erlang_wasm 0.16, and rebar3 picked 0.15 without
+  saying so. 0.1.1 requires 0.16. If your application stays on erlang_wasm
+  0.15, stay on wasm_tools 0.1.0; erlang_wasm 0.16 changes nothing in its API.
+- **Costs measured again on erlang_wasm 0.16.** The benchmarks and the cost of
+  each checked toolchain are measured again, on another machine; the pages give
+  the earlier figures where they moved.
+- **Two guide examples fixed.** They read the number of calls in progress right
+  after a call returned, which can still count that call for a moment.
+
+Requires Erlang/OTP 29 and erlang_wasm 0.16.
+
 ## 0.1.0
 
 The first release: load WebAssembly components and call their functions from
