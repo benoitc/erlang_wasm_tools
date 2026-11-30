@@ -28,12 +28,37 @@ receive {event, [wasm_tools, call, stop], #{duration := D}, #{class := ok}} -> D
 | `[wasm_tools, call, start]` | a call starts | `system_time`, `monotonic_time` | `tool`, `export`, `registry` |
 | `[wasm_tools, call, stop]` | the function returned, a value or an error value | `duration` | `tool`, `export`, `registry`, `class`, `kind` |
 | `[wasm_tools, call, exception]` | the call was stopped: deadline, cancel, heap limit, caller or registry gone | `duration` | `tool`, `export`, `registry`, `class`, `kind` |
+| `[wasm_tools, http, denied]` | the capabilities refused a wasi:http request of the call | `system_time` | `tool`, `export`, `registry`, `scheme`, `host`, `port`, and `address` when an address was refused |
 
 - `duration` is in native time units (`erlang:convert_time_unit/3`).
 - `class` is `ok` for a value, or the error class.
 - Arguments and results are never in the metadata.
 - The observer runs in the process of the call or of its watchdog: keep it
   quick, and send work elsewhere. An exception in it is caught and logged once.
+
+## See what a component was refused
+
+A component that tries to reach a host you did not grant gets an error from
+wasi:http, and your observer gets `[wasm_tools, http, denied]`, with where the
+request went:
+
+<!-- check: run -->
+```erlang
+{ok, Http} = wasm_tools:load({file, "test/fixtures/component/http_client.component.wasm"},
+                             #{observer => Observer}),
+{ok, {error, _}} = wasm_tools:call(Http, <<"fetch">>, #{<<"url">> => <<"http://127.0.0.1:9/">>}),
+ok = wasm_tools:unload(Http),
+receive {event, [wasm_tools, http, denied], _, #{host := Host, port := Port}} -> {Host, Port} end.
+%% => {<<"127.0.0.1">>, 9}
+```
+
+- A request is refused by its host name before the name is looked up, and by
+  its address when a name you granted resolves to a loopback, private or other
+  non-public address. Without `http` and `network`, every request is refused,
+  and each one is reported.
+- With a `network` grant and no `http`, that grant decides wasi:http requests on
+  its own, and a request it refuses sends no event.
+- The path, the headers and the body of the request are never in the metadata.
 
 ## Send to telemetry
 

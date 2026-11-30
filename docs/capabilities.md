@@ -56,7 +56,9 @@ Denied.
   not follow redirects: a request to a new location is checked again.
 
 The guest sees a refused request as `HTTP-request-denied`, an error value it can
-handle; the call itself succeeds.
+handle; the call itself succeeds. Your observer sees it as
+`[wasm_tools, http, denied]`, with the host and port the component asked for
+([Observability](observability.md)).
 
 To see what a grant decides without running the component, ask
 `wasm_tools:authorize/2`: with the request as the component makes it, then with

@@ -48,9 +48,12 @@ error value), and `[wasm_tools, call, exception]` when the call was stopped
 (deadline, cancel, heap limit, caller or registry gone). Measurements hold
 `duration` in native time units; metadata holds `tool`, `export`, `registry`,
 and for `stop` and `exception` the `class` and `kind` of the outcome (`ok` for a
-value). Arguments and results are never in it. The observer runs in the
-caller, the runner or the watchdog, so it must be quick; an exception in it is
-caught and logged once.
+value). Arguments and results are never in it. A wasi:http request the
+capabilities refuse is `[wasm_tools, http, denied]`, from the runner, with the
+call's metadata and the request's `scheme`, `host` and `port`, and its `address`
+when an address was refused (`wasm_tools_policy:wasi_imports/2`). The observer
+runs in the caller, the runner or the watchdog, so it must be quick; an
+exception in it is caught and logged once.
 """.
 
 -export([call/3, start/3, await/2, cancel/1, check/2]).
@@ -366,7 +369,11 @@ report(#{observer := Observer, meta := Meta, t0 := T0}, Why) ->
 runner(#{tool := Tool, args := Args, alias := Alias, deadline := Deadline,
          context := Context, observer := Observer, meta := Meta, t0 := T0}) ->
     process_flag(trap_exit, true),
-    Result = try execute(Tool, Args, Deadline, Context)
+    OnDeny = case Observer of
+                 undefined -> undefined;
+                 _ -> fun(Request) -> http_denied(Observer, Meta, Request) end
+             end,
+    Result = try execute(Tool, Args, Deadline, Context, OnDeny)
              catch Class:Reason:Stack ->
                      {error, err(trap, crashed, <<"the call raised">>,
                                  #{class => Class, reason => Reason, stack => Stack})}
@@ -381,13 +388,13 @@ runner(#{tool := Tool, args := Args, alias := Alias, deadline := Deadline,
     ok.
 
 execute(#{prepared := Prepared, export := Export, params := Params, result := Result,
-          policy := Policy} = Tool, Args, Deadline, Context) ->
+          policy := Policy} = Tool, Args, Deadline, Context, OnDeny) ->
     HostImports = case maps:find(imports, Tool) of
                       {ok, Fun} -> Fun(#{context => Context, deadline => Deadline,
                                          tool => maps:get(name, Tool, Export)});
                       error -> #{}
                   end,
-    Imports = maps:merge(wasm_tools_policy:wasi_imports(Policy), HostImports),
+    Imports = maps:merge(wasm_tools_policy:wasi_imports(Policy, OnDeny), HostImports),
     case wasm_component:instantiate(Prepared, Imports,
                                     wasm_tools_policy:instance_opts(Policy)) of
         {ok, Inst} ->
@@ -407,9 +414,16 @@ execute(#{prepared := Prepared, export := Export, params := Params, result := Re
 notify(Observer, Event, Measurements, Meta) ->
     observe(Observer, [wasm_tools, call, Event], Measurements, Meta).
 
+%% A wasi:http request the policy refused, in the runner: the call's metadata
+%% and where the request went (scheme, host, port, and the address when that is
+%% what was refused), which the guest's arguments never are.
+http_denied(Observer, Meta, Request) ->
+    observe(Observer, [wasm_tools, http, denied], #{system_time => erlang:system_time()},
+            maps:merge(Meta, maps:with([scheme, host, port, address], Request))).
+
 -doc """
-Give one event to an observer: a call's, or `[wasm_tools, load, stop]` from a
-load. An exception in the observer is caught, and logged the first time that
+Give one event to an observer: a call's, a refused HTTP request's, or
+`[wasm_tools, load, stop]` from a load. An exception in the observer is caught, and logged the first time that
 observer fails: a broken observer neither stops the work it watches nor fills
 the log.
 """.

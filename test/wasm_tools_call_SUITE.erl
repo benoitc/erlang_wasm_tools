@@ -23,7 +23,8 @@ and then block, as a slow call would.
          host_error_is_a_trap/1, missing_import/1, trap/1,
          http_peer_close_does_not_kill_the_call/1, only_the_owner/1,
          observer_sees_each_outcome/1, observer_failure_does_not_fail_the_call/1,
-         bad_values_never_reach_the_guest/1, memory_limit/1]).
+         observer_sees_http_denied/1, bad_values_never_reach_the_guest/1,
+         memory_limit/1]).
 
 all() ->
     [calls_an_export, complex_types, missing_option_is_none, argument_errors, fuel,
@@ -33,7 +34,7 @@ all() ->
      concurrent_calls, host_error_is_a_trap, missing_import, trap,
      http_peer_close_does_not_kill_the_call, only_the_owner,
      observer_sees_each_outcome, observer_failure_does_not_fail_the_call,
-     bad_values_never_reach_the_guest, memory_limit].
+     observer_sees_http_denied, bad_values_never_reach_the_guest, memory_limit].
 
 init_per_suite(Config) ->
     {ok, _} = application:ensure_all_started(wasm),
@@ -283,6 +284,59 @@ observer_failure_does_not_fail_the_call(_) ->
     Add = tool("calculator", <<"add">>, [{<<"a">>, s32}, {<<"b">>, s32}], s32),
     Broken = fun(_, _, _) -> error(observer_bug) end,
     {ok, 3} = wasm_tools_call:call(Add, #{<<"a">> => 1, <<"b">> => 2}, #{observer => Broken}).
+
+%% A wasi:http request the policy refuses is an event of its own, sent from the
+%% runner: refused by host name before any lookup, by address when a name
+%% resolves to one that is not public, and every request when nothing is
+%% granted. It names the request's scheme, host and port, never the call's
+%% arguments or results. A request that is allowed sends none, and neither does
+%% one a `network' grant refuses on its own.
+observer_sees_http_denied(_) ->
+    Test = self(),
+    Obs = #{observer => fun(Event, Measurements, Meta) ->
+                                Test ! {event, Event, Measurements, Meta, self()}
+                        end},
+    Resp = {record, [{<<"status">>, u16}, {<<"body">>, string}]},
+    Fetch = fun(Caps, Url) ->
+                    Tool = tool("http_client", <<"fetch">>, [{<<"url">>, string}],
+                                {result, Resp, string}, #{timeout => 5000}, Caps),
+                    wasm_tools_call:call(Tool, #{<<"url">> => Url}, Obs),
+                    call_events()
+            end,
+    {Port, Server} = wasm_tools_test:http_server(),
+    P = integer_to_binary(Port),
+    %% A host the list does not name: refused before it is looked up.
+    [{start, _, _}, {denied, #{system_time := _}, ByName, Runner}, {stop, _, _, Runner}] =
+        Fetch(#{http => [<<"api.example.com">>]}, <<"http://other.example.com/">>),
+    ?assertEqual(#{tool => <<"fetch">>, export => <<"fetch">>, registry => undefined,
+                   scheme => <<"http">>, host => <<"other.example.com">>, port => 80},
+                 ByName),
+    %% A listed name that resolves to a loopback address: refused by address.
+    [{start, _, _}, {denied, _, #{host := <<"localhost">>, port := Port,
+                                  address := Address}, _}, {stop, _, _, _}] =
+        Fetch(#{http => [{<<"localhost">>, Port}]}, <<"http://localhost:", P/binary, "/">>),
+    ?assert(is_tuple(Address)),
+    %% Nothing granted: every request is refused, and each one is reported.
+    [{start, _, _}, {denied, _, #{host := <<"127.0.0.1">>, port := 9}, _}, {stop, _, _, _}] =
+        Fetch(#{}, <<"http://127.0.0.1:9/">>),
+    %% Allowed: no event.
+    [{start, _, _}, {stop, _, #{class := ok}, _}] =
+        Fetch(#{http => [{<<"127.0.0.1">>, Port}]}, <<"http://127.0.0.1:", P/binary, "/">>),
+    %% A network grant decides on its own, and its refusals are not reported.
+    [{start, _, _}, {stop, _, #{class := ok}, _}] =
+        Fetch(#{network => #{connect => [{tcp, <<"10.0.0.1">>, 80}]}},
+              <<"http://127.0.0.1:", P/binary, "/">>),
+    wasm_tools_test:stop_http_server(Server),
+    no_stray_messages().
+
+%% The events of one call, start to stop or exception.
+call_events() ->
+    receive
+        {event, [wasm_tools, call, start], M, Meta, _} -> [{start, M, Meta} | call_events()];
+        {event, [wasm_tools, http, denied], M, Meta, From} -> [{denied, M, Meta, From} | call_events()];
+        {event, [wasm_tools, call, E], M, Meta, From} -> [{E, M, Meta, From}]
+    after 5000 -> ct:fail(no_event)
+    end.
 
 %% A value that does not fit its type is refused by name, before any process
 %% is spawned: no runner, no start event.

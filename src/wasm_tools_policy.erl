@@ -58,7 +58,7 @@ throughput under many concurrent calls. `docs/benchmarks.md` has the numbers;
 `0` turns the floor off.
 """.
 
--export([new/2, wasi_imports/1, instance_opts/1, limits/1, timeout/1,
+-export([new/2, wasi_imports/1, wasi_imports/2, instance_opts/1, limits/1, timeout/1,
          heap_words/1, min_heap_words/1, clamp/2, open_world/1, authorize/2]).
 
 -export_type([policy/0, capabilities/0, limits/0]).
@@ -364,6 +364,34 @@ instance.
 -spec wasi_imports(policy()) -> map().
 wasi_imports(#{wasi := Opts}) ->
     wasi_preview2:command(Opts).
+
+-doc """
+The WASI 0.2 imports for one call, as `wasi_imports/1`, with `OnDeny` called
+with each wasi:http request the policy refuses: `#{scheme, host, port}`, with
+`address` when the refusal is of the address a name resolved to. Without
+`http` and `network`, every request is refused, and each is reported. With
+`network` alone, its grant decides wasi:http and its refusals are not seen
+here. `undefined` reports nothing.
+""".
+-spec wasi_imports(policy(), fun((map()) -> term()) | undefined) -> map().
+wasi_imports(#{wasi := Opts}, undefined) ->
+    wasi_preview2:command(Opts);
+wasi_imports(#{wasi := Opts, http := [_ | _] = Rules}, OnDeny) ->
+    wasi_preview2:command(Opts#{http_authorize => reporting(Rules, OnDeny)});
+wasi_imports(#{wasi := Opts, open_world := false}, OnDeny) ->
+    wasi_preview2:command(Opts#{http_authorize => reporting([], OnDeny)});
+wasi_imports(#{wasi := Opts}, _OnDeny) ->
+    wasi_preview2:command(Opts).
+
+%% `decide/2', telling `OnDeny' what it refuses. With no rules it refuses
+%% everything, as the grant without `http' and `network' already does.
+reporting(Rules, OnDeny) ->
+    fun(Request) ->
+            case decide(Rules, Request) of
+                allow -> allow;
+                deny -> OnDeny(Request), deny
+            end
+    end.
 
 -doc "The options for `wasm_component:instantiate/3`: the instance limits.".
 -spec instance_opts(policy()) -> map().

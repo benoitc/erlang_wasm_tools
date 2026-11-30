@@ -86,7 +86,7 @@ Options:
   about each tool, for MCP;
 - `owner`: the process its holder belongs to, the caller by default;
 - `observer`: called with `[wasm_tools, load, stop]` and, for its calls, the
-  call events (`wasm_tools_call`);
+  call events and `[wasm_tools, http, denied]` (`wasm_tools_call`);
 - `sha256`: the digest the bytes must have, in hex;
 - `max_bytes`: the largest component accepted, 64 MiB by default.
 
