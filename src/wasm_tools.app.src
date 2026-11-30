@@ -15,5 +15,14 @@
     {modules, []},
     {licenses, ["Apache-2.0"]},
     {links, [{"GitHub", "https://github.com/benoitc/erlang_wasm_tools"}]},
-    {files, ["src", "rebar.config", "README.md", "LICENSE", "CHANGELOG.md", "docs"]}
+    %% The guides load these components and read this WIT; no other test file
+    %% is in the package.
+    {files, ["src", "rebar.config", "README.md", "LICENSE", "CHANGELOG.md", "docs",
+             "test/fixtures/component/calculator.component.wasm",
+             "test/fixtures/component/calculator/wit/calculator.wit",
+             "test/fixtures/component/custom_host.component.wasm",
+             "test/fixtures/component/data_transform.component.wasm",
+             "test/fixtures/component/http_client.component.wasm",
+             "test/fixtures/component/limits.component.wasm",
+             "test/fixtures/component/erlang_wasm/wasienv.component.wasm"]}
 ]}.
