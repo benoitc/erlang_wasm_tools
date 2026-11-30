@@ -68,6 +68,7 @@ caught and logged once.
                   limits => map(),
                   context => term(),
                   registry => pid(),
+                  slot => term(),
                   observer => observer()}.
 
 -opaque job() :: #{runner := pid(), mref := reference(), watchdog := pid(),
@@ -104,15 +105,28 @@ start(#{policy := Policy0} = Tool, Args, Opts) ->
                  {ok, T} -> maps:put(timeout, T, maps:get(limits, Opts, #{}));
                  error -> maps:get(limits, Opts, #{})
              end,
-    case wasm_tools_policy:clamp(Policy0, Limits) of
-        {ok, Policy} ->
-            case checked_args(Tool, Args) of
-                {ok, Ordered} -> spawn_call(Tool#{policy := Policy}, Ordered, Opts);
-                {error, _} = E -> E
-            end;
-        {error, _} = E ->
-            E
-    end.
+    Result = case wasm_tools_policy:clamp(Policy0, Limits) of
+                 {ok, Policy} ->
+                     case checked_args(Tool, Args) of
+                         {ok, Ordered} -> spawn_call(Tool#{policy := Policy}, Ordered, Opts);
+                         {error, _} = E -> E
+                     end;
+                 {error, _} = E ->
+                     E
+             end,
+    case Result of
+        {error, _} -> checkin(Opts);
+        {ok, _} -> ok
+    end,
+    Result.
+
+%% A registry counts a call from its checkout to its checkin; a call refused
+%% before it started is checked in here, one that started by its watchdog.
+checkin(#{registry := Registry, slot := Slot}) ->
+    Registry ! {wasm_tools_checkin, Slot},
+    ok;
+checkin(_Opts) ->
+    ok.
 
 -doc """
 Wait for a call started with `start/3`.
@@ -166,8 +180,12 @@ flush(Alias) ->
 
 %%% --------------------------------------------------------------- caller ---
 
--doc "Check arguments as `start/3` does, without starting the call.".
--spec check(tool(), #{binary() => term()} | term()) -> ok | {error, error()}.
+-doc """
+Check arguments as `start/3` does, without starting the call. Only the
+`params` and `result` of the tool are needed.
+""".
+-spec check(#{params := [{binary(), term()}], result := term(), atom() => term()},
+            #{binary() => term()} | term()) -> ok | {error, error()}.
 check(Tool, Args) ->
     case checked_args(Tool, Args) of
         {ok, _} -> ok;
@@ -226,6 +244,7 @@ spawn_call(#{policy := Policy, export := Export} = Tool, Args, Opts) ->
                               monotonic_time => T0}, Meta),
     Call = #{tool => Tool, args => Args, caller => Caller, alias => Alias,
              deadline => Deadline, registry => Registry,
+             slot => maps:get(slot, Opts, undefined),
              context => maps:get(context, Opts, undefined), observer => Observer,
              meta => Meta, t0 => T0},
     Ref = make_ref(),
@@ -251,6 +270,8 @@ verdict(cancel) ->
     err(cancelled, cancel, <<"the call was cancelled">>, #{});
 verdict(registry_down) ->
     err(cancelled, registry_down, <<"the registry of this tool stopped">>, #{});
+verdict(removed) ->
+    err(cancelled, removed, <<"the tool was removed from its registry">>, #{});
 verdict(heap_limit) ->
     err(exhaustion, heap_limit, <<"the call used more memory than its heap limit">>, #{});
 verdict({crashed, Reason}) ->
@@ -261,8 +282,18 @@ deadline(Ms) -> erlang:monotonic_time(millisecond) + Ms.
 
 %%% ------------------------------------------------------------- watchdog ---
 
-watchdog(#{tool := #{policy := Policy}, caller := Caller, alias := Alias,
-           deadline := Deadline, registry := Registry} = Call, Ref) ->
+watchdog(#{registry := Registry, slot := Slot} = Call, Ref) ->
+    case Slot of
+        undefined -> watch(Call, Ref);
+        _ ->
+            Registry ! {wasm_tools_attach, Slot, self()},
+            try watch(Call, Ref)
+            after Registry ! {wasm_tools_checkin, Slot}
+            end
+    end.
+
+watch(#{tool := #{policy := Policy}, caller := Caller, alias := Alias,
+        deadline := Deadline, registry := Registry} = Call, Ref) ->
     CallerRef = monitor(process, Caller),
     RegistryRef = case Registry of
                       undefined -> make_ref();
@@ -290,6 +321,10 @@ watchdog(#{tool := #{policy := Policy}, caller := Caller, alias := Alias,
         {cancel, Alias} ->
             kill(Runner, RunnerRef),
             report(Call, cancel);
+        {kill, removed} ->
+            Alias ! {Alias, verdict, removed},
+            kill(Runner, RunnerRef),
+            report(Call, removed);
         {'DOWN', CallerRef, process, Caller, _} ->
             kill(Runner, RunnerRef),
             report(Call, caller_down);

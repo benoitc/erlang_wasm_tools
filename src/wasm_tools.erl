@@ -37,12 +37,16 @@ The design is in `docs/design.md`.
 """.
 
 -export([inspect/1, load/1, load/2, unload/1]).
+-export([start_link/1, child_spec/1, stop/1, add/3, remove/2, remove/3, stats/1]).
 -export([call/3, call/4, start_call/4, await/2, cancel/1]).
 -export([describe/2, list/1, schema/2, check/3]).
 
--export_type([component/0, error/0]).
+-export_type([component/0, registry/0, target/0, error/0]).
 
 -type component() :: wasm_tools_component:component().
+-type registry() :: wasm_tools_registry:registry().
+-doc "What a call names a tool in: one component, or a registry.".
+-type target() :: component() | registry().
 -type error() :: #{class := atom(), kind := atom(), msg := binary(), ctx := map()}.
 
 %%% ----------------------------------------------------------- components ---
@@ -91,10 +95,60 @@ Release a component's compiled code. A call to it afterwards answers
 unload(Component) ->
     wasm_tools_component:unload(Component).
 
+%%% ----------------------------------------------------------- registries ---
+
+-doc """
+Start a registry, linked to the caller. Options: `name` (registered locally),
+`max_concurrency` (calls at once, `infinity` by default), `observer`. See
+`wasm_tools_registry`.
+""".
+-spec start_link(wasm_tools_registry:opts()) -> {ok, pid()} | {error, term()}.
+start_link(Opts) ->
+    wasm_tools_registry:start_link(Opts).
+
+-doc "A child spec for a registry in your supervision tree.".
+-spec child_spec(wasm_tools_registry:opts()) -> supervisor:child_spec().
+child_spec(Opts) ->
+    wasm_tools_registry:child_spec(Opts).
+
+-doc "Stop a registry: its calls stop and the components it kept are released.".
+-spec stop(registry()) -> ok.
+stop(Registry) ->
+    wasm_tools_registry:stop(Registry).
+
+-doc """
+Add a component's exports to a registry as tools, and return their names.
+
+Options: `namespace` (each name becomes `Namespace_Name`), `exports` (the
+exports to add, by export or tool name; every callable one by default). A name
+that collides refuses the whole `add` with `kind := name_conflict`.
+""".
+-spec add(registry(), component(), map()) -> {ok, [binary()]} | {error, error()}.
+add(Registry, Component, Opts) ->
+    wasm_tools_registry:add(Registry, Component, Opts).
+
+-doc "Remove tools from a registry. Calls running on them finish.".
+-spec remove(registry(), [binary()]) -> ok.
+remove(Registry, Names) ->
+    wasm_tools_registry:remove(Registry, Names).
+
+-doc "Remove tools; with `#{kill => true}`, calls running on them are stopped.".
+-spec remove(registry(), [binary()], map()) -> ok.
+remove(Registry, Names, Opts) ->
+    wasm_tools_registry:remove(Registry, Names, Opts).
+
+-doc """
+A registry's counters: `active`, `tools`, `calls`, `ok`, `rejected`, and
+`errors` by class.
+""".
+-spec stats(registry()) -> map().
+stats(Registry) ->
+    wasm_tools_registry:stats(Registry).
+
 %%% ---------------------------------------------------------------- calls ---
 
 -doc "Call a tool with no options.".
--spec call(component(), binary(), map()) -> {ok, term()} | {error, error()}.
+-spec call(target(), binary(), map()) -> {ok, term()} | {error, error()}.
 call(Target, Name, Args) ->
     call(Target, Name, Args, #{}).
 
@@ -108,10 +162,10 @@ Options: `timeout` and `limits` (each can only lower the component's own),
 A function returning `result<T, E>` answers `{ok, {ok, T}}` or
 `{ok, {error, E}}`: the call worked, and the function said which.
 """.
--spec call(component(), binary(), map(), map()) -> {ok, term()} | {error, error()}.
+-spec call(target(), binary(), map(), map()) -> {ok, term()} | {error, error()}.
 call(Target, Name, Args, Opts) ->
     case resolve(Target, Name) of
-        {ok, Tool, CallOpts} -> wasm_tools_call:call(Tool, Args, maps:merge(CallOpts, Opts));
+        {ok, Tool, CallOpts} -> wasm_tools_call:call(Tool, Args, merge(CallOpts, Opts));
         {error, _} = E -> E
     end.
 
@@ -119,11 +173,11 @@ call(Target, Name, Args, Opts) ->
 Start a call and return at once, with a job to `await/2` or `cancel/1` from
 the same process. The call stops if that process exits.
 """.
--spec start_call(component(), binary(), map(), map()) ->
+-spec start_call(target(), binary(), map(), map()) ->
           {ok, wasm_tools_call:job()} | {error, error()}.
 start_call(Target, Name, Args, Opts) ->
     case resolve(Target, Name) of
-        {ok, Tool, CallOpts} -> wasm_tools_call:start(Tool, Args, maps:merge(CallOpts, Opts));
+        {ok, Tool, CallOpts} -> wasm_tools_call:start(Tool, Args, merge(CallOpts, Opts));
         {error, _} = E -> E
     end.
 
@@ -149,24 +203,33 @@ cancel(Job) ->
 One tool's definition: `name`, `export`, `interface`, `func`, `params`,
 `result`, `callable` and `meta`.
 """.
--spec describe(component(), binary()) -> {ok, map()} | {error, error()}.
+-spec describe(target(), binary()) -> {ok, map()} | {error, error()}.
 describe(Target, Name) ->
-    wasm_tools_component:def(Target, Name).
+    case wasm_tools_component:is_component(Target) of
+        true -> wasm_tools_component:def(Target, Name);
+        false -> wasm_tools_registry:describe(Target, Name)
+    end.
 
--doc "Every export of a component, as `describe/2` gives them.".
--spec list(component()) -> {ok, [map()]}.
-list(Component) ->
-    {ok, wasm_tools_component:defs(Component)}.
+-doc """
+Every export of a component, or every tool of a registry, as `describe/2`
+gives them.
+""".
+-spec list(target()) -> {ok, [map()]}.
+list(Target) ->
+    case wasm_tools_component:is_component(Target) of
+        true -> {ok, wasm_tools_component:defs(Target)};
+        false -> wasm_tools_registry:list(Target)
+    end.
 
 -doc """
 The JSON Schemas of a tool: `#{input := Schema, output := Schema | undefined}`.
 See `wasm_tools_json` for the mapping. A type with no JSON form, such as an
 option of an option, is an error.
 """.
--spec schema(component(), binary()) ->
+-spec schema(target(), binary()) ->
           {ok, #{input := map(), output := map() | undefined}} | {error, error()}.
 schema(Target, Name) ->
-    case wasm_tools_component:def(Target, Name) of
+    case describe(Target, Name) of
         {ok, #{callable := true} = Def} -> wasm_tools_json:schema(Def);
         {ok, #{callable := {false, Why}, export := Export}} ->
             {error, #{class => invalid, kind => not_callable,
@@ -179,16 +242,26 @@ schema(Target, Name) ->
 Check arguments as a call would, without calling: `ok`, or the argument error
 the call would answer.
 """.
--spec check(component(), binary(), map()) -> ok | {error, error()}.
+-spec check(target(), binary(), map()) -> ok | {error, error()}.
 check(Target, Name, Args) ->
-    case resolve(Target, Name) of
-        {ok, Tool, _} -> wasm_tools_call:check(Tool, Args);
+    case describe(Target, Name) of
+        {ok, #{callable := true} = Def} -> wasm_tools_call:check(Def, Args);
+        {ok, #{export := Export, callable := {false, Why}}} ->
+            {error, #{class => invalid, kind => not_callable,
+                      msg => <<"this export cannot be called as a tool">>,
+                      ctx => #{export => Export, reason => Why}}};
         {error, _} = E -> E
     end.
 
 %%% -------------------------------------------------------------- helpers ---
 
-resolve(Component, Name) ->
+resolve(Target, Name) ->
+    case wasm_tools_component:is_component(Target) of
+        true -> resolve_component(Target, Name);
+        false -> wasm_tools_registry:checkout(Target, Name)
+    end.
+
+resolve_component(Component, Name) ->
     case wasm_tools_component:def(Component, Name) of
         {ok, #{name := ToolName} = Def} ->
             Label = case ToolName of undefined -> Name; _ -> ToolName end,
@@ -204,4 +277,15 @@ resolve(Component, Name) ->
             end;
         {error, _} = E ->
             E
+    end.
+
+%% The call's own options over the target's, except the observer: the
+%% target's (a registry's keeps its counters) runs first, then the call's.
+merge(TargetOpts, CallOpts) ->
+    Merged = maps:merge(TargetOpts, CallOpts),
+    case {maps:find(observer, TargetOpts), maps:find(observer, CallOpts)} of
+        {{ok, A}, {ok, B}} when A =/= B ->
+            Merged#{observer := fun(E, M, Meta) -> A(E, M, Meta), B(E, M, Meta) end};
+        _ ->
+            Merged
     end.

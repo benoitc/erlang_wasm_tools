@@ -32,7 +32,9 @@ stream, a future or an error context.
 
 -include_lib("kernel/include/file.hrl").
 
--export([inspect/1, load/2, unload/1, holder/1, digest/1, defs/1, def/2,
+-export([inspect/1, load/2, unload/1, rehold/2, base_name/1, is_component/1,
+         holder/1, digest/1,
+         defs/1, def/2,
          tool/3, policy/1, observer/1]).
 
 -export_type([component/0, def/0, source/0]).
@@ -160,6 +162,35 @@ unload(#{holder := Holder}) ->
     Ref = monitor(process, Holder),
     Holder ! {stop, self()},
     receive {'DOWN', Ref, process, Holder, _} -> ok end.
+
+-doc """
+The same component, with a holder of its own that belongs to `Owner`: what a
+registry keeps, so it does not depend on whoever loaded the component.
+""".
+-spec rehold(component(), pid()) -> {ok, component()} | {error, error()}.
+rehold(#{holder := Holder, prepared := Prepared} = C, Owner) ->
+    case is_process_alive(Holder) of
+        true ->
+            case start_holder(Prepared, Owner) of
+                {ok, New} -> {ok, C#{holder := New}};
+                {error, _} = E -> E
+            end;
+        false ->
+            {error, err(link, unloaded, <<"the component was unloaded">>, #{})}
+    end.
+
+-doc """
+The tool name an export gets from itself alone, before collisions are looked
+at: `undefined` when it is not a valid name.
+""".
+-spec base_name(def()) -> binary() | undefined.
+base_name(Def) ->
+    tool_name(Def).
+
+-doc "Whether a term is a loaded component.".
+-spec is_component(term()) -> boolean().
+is_component(#{'$wasm_tools' := component}) -> true;
+is_component(_) -> false.
 
 -spec holder(component()) -> pid().
 holder(#{holder := H}) -> H.
