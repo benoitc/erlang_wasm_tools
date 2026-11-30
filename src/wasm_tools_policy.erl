@@ -26,6 +26,12 @@ resolves the name once and connects to the address it checked, and does not
 follow redirects: a request to a new location is checked again. `authorize/2`
 says what a policy decides for a request.
 
+Without `network`, the wasi:sockets interfaces are still given, under a grant
+that refuses everything: no address, no name lookup, and no TCP or UDP socket
+can even be created. A component built with a toolchain that links sockets by
+default (CPython's, for one) then loads without being given any network, as
+erlang_wasm already does for the filesystem and HTTP.
+
 Clocks and random numbers are always available: erlang_wasm gives them to every
 WASI 0.2 component and has no switch for them. Standard output and error are
 discarded.
@@ -75,6 +81,10 @@ throughput under many concurrent calls. `docs/benchmarks.md` has the numbers;
 -define(LIMIT_KEYS, [timeout, max_heap_words, min_heap_words | ?INSTANCE_LIMITS]).
 %% wasm_tools' own: the heap a runner starts with, in words (128 KiB).
 -define(MIN_HEAP_WORDS, 16384).
+%% The wasi:sockets interfaces, with nothing allowed: they link, and every
+%% operation is refused, a socket cannot even be created.
+-define(NO_NETWORK, #{connect => [], listen => [], resolve => deny,
+                      tcp => false, udp => false}).
 
 %%% ---------------------------------------------------------------- build ---
 
@@ -91,7 +101,7 @@ new(Caps, Limits) when is_map(Caps) ->
         {Trusted, L} = limits_of(Limits),
         {Wasi, Rules} = wasi_opts(Caps),
         {ok, #{wasi => Wasi, limits => L, trusted => Trusted,
-               open_world => maps:is_key(network, Wasi) orelse Rules =/= [],
+               open_world => maps:is_key(network, Caps) orelse Rules =/= [],
                http => Rules}}
     catch
         throw:{policy_error, E} -> {error, E}
@@ -108,7 +118,7 @@ wasi_opts(Caps) ->
     Env = env(maps:get(env, Caps, [])),
     Net = case maps:find(network, Caps) of
               {ok, Grant} -> #{network => network(Grant)};
-              error -> #{}
+              error -> #{network => ?NO_NETWORK}
           end,
     {Http, Rules} = case maps:find(http, Caps) of
                         {ok, Hosts} -> http(Hosts);

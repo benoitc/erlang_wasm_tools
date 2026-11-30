@@ -13,7 +13,7 @@ each grant reaches only what it names and each limit stops what it bounds.
 
 -export([all/0, groups/0, init_per_group/2, end_per_group/2]).
 -export([nothing_by_default/1, unknown_capability/1, http_hosts/1, http_addresses/1,
-         bad_http/1, http_reaches_only_its_hosts/1,
+         bad_http/1, http_reaches_only_its_hosts/1, sockets_need_network/1,
          bad_mounts/1, bad_env/1, bad_network/1, limits_presets/1,
          bad_limits/1, clamp_only_lowers/1, open_world/1,
          fuel_stops_a_loop/1, memory_limit_stops_growth/1,
@@ -31,7 +31,7 @@ groups() ->
      {enforced, [],
       [fuel_stops_a_loop, memory_limit_stops_growth, network_reaches_only_its_grant,
        env_is_only_what_is_given, filesystem_is_only_the_mounts,
-       http_reaches_only_its_hosts]}].
+       http_reaches_only_its_hosts, sockets_need_network]}].
 
 init_per_group(enforced, Config) ->
     {ok, Apps} = application:ensure_all_started(wasm),
@@ -54,10 +54,10 @@ nothing_by_default(_) ->
     ?assertEqual(lists:sort([fuel, max_depth, max_memory_pages, max_host_calls,
                              resource_closer]),
                  lists:sort(maps:keys(Opts))),
-    %% No network grant means no wasi:sockets at all.
+    %% wasi:sockets links, under a grant that refuses everything.
     Imports = wasm_tools_policy:wasi_imports(P),
-    ?assertEqual([], [K || {Iface, _} = K <- maps:keys(Imports),
-                           binary:match(Iface, <<"wasi:sockets">>) =/= nomatch]),
+    ?assertNotEqual([], [K || {Iface, _} = K <- maps:keys(Imports),
+                              binary:match(Iface, <<"wasi:sockets">>) =/= nomatch]),
     ?assertNot(wasm_tools_policy:open_world(P)).
 
 unknown_capability(_) ->
@@ -93,9 +93,9 @@ http_hosts(_) ->
     {ok, None} = wasm_tools_policy:new(#{}, untrusted),
     deny = wasm_tools_policy:authorize(None, #{scheme => <<"https">>,
                                                host => <<"api.example.com">>, port => 443}),
-    %% http gives no wasi:sockets: only a network grant does.
-    ?assertEqual([], [K || {Iface, _} = K <- maps:keys(wasm_tools_policy:wasi_imports(P)),
-                           binary:match(Iface, <<"wasi:sockets">>) =/= nomatch]).
+    %% http opens no socket: wasi:sockets stays under the grant that refuses
+    %% everything (`sockets_need_network').
+    ok.
 
 http_addresses(_) ->
     {ok, P} = wasm_tools_policy:new(#{http => [<<"api.example.com">>,
@@ -303,6 +303,27 @@ http_reaches_only_its_hosts(_) ->
         call(Literal, "http_client", <<"fetch">>, Sig,
              [<<"http://127.0.0.1:", (integer_to_binary(Port + 1))/binary, "/">>]),
     wasm_tools_test:stop_http_server(Server).
+
+%% A component that opens a TCP connection: without the network capability it
+%% links but cannot create a socket, and nothing reaches the server; with a
+%% grant for the server's address it reaches it.
+sockets_need_network(_) ->
+    {Port, Server} = wasm_tools_test:echo_server(),
+    Sig = {[u8, u8, u8, u8, u16, {list, u8}], {list, u8}},
+    Args = [127, 0, 0, 1, Port, <<"ping">>],
+    lists:foreach(
+      fun(Caps) ->
+              {ok, P} = wasm_tools_policy:new(Caps, #{timeout => 5000}),
+              {error, #{class := trap}} = call(P, "erlang_wasm/wasitcp", <<"echo-to">>, Sig, Args)
+      end,
+      [#{}, #{http => [{<<"127.0.0.1">>, Port}]}]),
+    receive {echo_connection, _} -> ct:fail(connection_without_grant) after 200 -> ok end,
+    {ok, Granted} = wasm_tools_policy:new(
+                      #{network => #{connect => [{tcp, <<"127.0.0.1">>, Port}]}},
+                      #{timeout => 5000}),
+    {ok, <<"ping">>} = call(Granted, "erlang_wasm/wasitcp", <<"echo-to">>, Sig, Args),
+    receive {echo_connection, _} -> ok after 1000 -> ct:fail(no_connection) end,
+    Server ! stop.
 
 %%% -------------------------------------------------------------- helpers ---
 

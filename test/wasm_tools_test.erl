@@ -4,7 +4,7 @@ What the suites share: where the test components are, and a one-response HTTP
 server on loopback.
 """.
 
--export([fixture/1, read_fixture/1, http_server/0, stop_http_server/1]).
+-export([fixture/1, read_fixture/1, http_server/0, stop_http_server/1, echo_server/0]).
 
 -doc "The path of `test/fixtures/component/<Name>.component.wasm`.".
 -spec fixture(string()) -> file:filename().
@@ -61,3 +61,34 @@ read_request(S, Acc) ->
         _ ->
             Acc
     end.
+
+-doc """
+A TCP server on a free loopback port that sends back what it receives, and
+tells the process that started it about each connection.
+""".
+-spec echo_server() -> {inet:port_number(), pid()}.
+echo_server() ->
+    Test = self(),
+    {ok, L} = gen_tcp:listen(0, [binary, {ip, {127, 0, 0, 1}}, {active, false},
+                                 {reuseaddr, true}]),
+    {ok, Port} = inet:port(L),
+    Pid = spawn(fun() -> echo(L, Test) end),
+    ok = gen_tcp:controlling_process(L, Pid),
+    {Port, Pid}.
+
+echo(L, Test) ->
+    case gen_tcp:accept(L, 100) of
+        {ok, S} ->
+            Test ! {echo_connection, self()},
+            case gen_tcp:recv(S, 0, 5000) of
+                {ok, Data} -> ok = gen_tcp:send(S, Data);
+                {error, _} -> ok
+            end,
+            ok = gen_tcp:close(S),
+            echo(L, Test);
+        {error, timeout} ->
+            receive stop -> gen_tcp:close(L)
+            after 0 -> echo(L, Test)
+            end
+    end.
+

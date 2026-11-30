@@ -76,9 +76,9 @@ What a component exports and imports, read without running guest code.
 `#{digest, size, exports, imports}`: each export with its tool `name`
 (`undefined` when it collides), `export`, `interface`, `func`, `kind`,
 `params`, `result` and `callable`; each import with its `interface`, `funcs`
-and `provider`: `wasi` (the WASI 0.2 host provides it), `network` (only with
-the `network` capability) or `application` (a host interface you give at
-load).
+and `provider`: `wasi` (the WASI 0.2 host provides it), `network` (wasi:sockets,
+always given, reaching nothing without the `network` capability) or
+`application` (a host interface you give at load).
 """.
 -spec inspect(source()) -> {ok, map()} | {error, error()}.
 inspect(Source) ->
