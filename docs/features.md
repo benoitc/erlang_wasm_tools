@@ -28,12 +28,12 @@ the test suites.
 | --- | --- |
 | directories, read-only or writable | supported |
 | environment variables, given explicitly | supported |
-| HTTP by host name, wildcard or literal address, non-public addresses refused | supported (erlang_wasm 0.15.1 or 0.16) |
+| HTTP by host name, wildcard or literal address, non-public addresses refused | supported (erlang_wasm 0.16) |
 | sockets to addresses and ports | supported, through an erlang_wasm network grant |
 | sockets without a grant | the interfaces link, every operation is refused |
 | stdout and stderr | discarded |
 | fuel, deadline, memory, call depth, host calls, heap, heap floor | supported, lowered per call |
-| a refused memory grow reported as `memory_limit` | supported (erlang_wasm 0.15.1 or 0.16) |
+| a refused memory grow reported as `memory_limit` | supported (erlang_wasm 0.16) |
 | the compiled tier | not used: finite fuel keeps the interpreter |
 
 ## Registries and MCP
@@ -73,8 +73,8 @@ between runs; the raw output is in `bench/results/2026-11-30-mini01/`.
 
 Before 0.15.1, erlang_wasm took minutes to link a component that embeds an
 interpreter: on 0.15.0 the Python calculator never finished its first call and
-the JavaScript one took about 19 s per call. wasm_tools requires erlang_wasm
-0.15.1 or 0.16.
+the JavaScript one took about 19 s per call. wasm_tools 0.1.1 requires
+erlang_wasm 0.16.
 
 Same answers as another runtime: `wasm_tools_interop_SUITE` calls the test
 components in wasmtime 50.0.1 (`wasmtime run --invoke`) and compares, integers

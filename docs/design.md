@@ -20,9 +20,9 @@ off for MCP, cuts for 0.1).
 Decisions taken by the maintainer:
 - Tool names are joined with `_` (`calculator_ops_add`).
 - Observability: an `observer` callback plus per-registry counters. No new dependency.
-- erlang_wasm changes land first (released in 0.15.0). wasm_tools runs on
-  erlang_wasm 0.15.1 or 0.16 (`>= 0.15.1 and < 0.17.0`); 0.15.1 fixes the
-  component linker for components that embed an interpreter.
+- erlang_wasm changes land first (released in 0.15.0). wasm_tools 0.1.0 needs
+  0.15.1, which fixes the component linker for components that embed an
+  interpreter; 0.1.1 needs 0.16 (`~> 0.16.0`).
 
 ## 1. Starting point
 
@@ -375,8 +375,10 @@ barrel_mcp, released as 4.9.0 before the MCP phase:
   {applications, [kernel, stdlib, wasm, barrel_mcp]}, {optional_applications,
   [barrel_mcp]}, ...]}`, the pattern erlang_wasm already uses (`{pkg_name, erlang_wasm}`,
   optional `common_test`, and `{h1, ..., {pkg, erlang_h1}}` in its deps).
-- `rebar.config`: `{deps, [{wasm, ">= 0.15.1 and < 0.17.0", {pkg, erlang_wasm}}]}`:
-  the floor is the release with the linker fix, and the next 0.x minor release
+- `rebar.config`: `{deps, [{wasm, "~> 0.16.0", {pkg, erlang_wasm}}]}`. The suites
+  pass on 0.15.1 too, but rebar3_hex 7.5.0 can only publish `~>` the locked
+  version for a dependency whose package is named apart from its application,
+  so a range down to 0.15.1 cannot be published. The next 0.x minor release
   stays out until it is tried, as one may change the API. barrel_mcp (`~> 4.9`)
   only in the `test` profile. rebar3_hex publishes default-profile deps only, so
   the package requires erlang_wasm alone. `wasm_tools_mcp` makes only remote
