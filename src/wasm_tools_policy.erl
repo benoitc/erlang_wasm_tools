@@ -36,10 +36,20 @@ default) and `trusted` are erlang_wasm's presets (`wasm_limits:untrusted/0`,
 `trusted/0`: no fuel ceiling, no timeout, no memory bound); a map is merged over
 `untrusted`. A `timeout` of `infinity` needs
 the `trusted` preset. At a call, limits can only be lowered (`clamp/2`).
+
+One limit is wasm_tools' own: `min_heap_words`, the heap a call's process
+starts with, 16384 words (128 KiB) by default. A fresh process that
+instantiates a component otherwise grows its heap step by step, and that
+growth is much of the cost of a call: with the default a small call is about
+a fifth faster, and calls per second rise too. A component that passes large
+records gains more from a larger floor (65536 words made one 30% faster
+again), at the price of memory each running call holds, which lowers
+throughput under many concurrent calls. `docs/benchmarks.md` has the numbers;
+`0` turns the floor off.
 """.
 
 -export([new/2, wasi_imports/1, instance_opts/1, limits/1, timeout/1,
-         heap_words/1, clamp/2, open_world/1, authorize/2]).
+         heap_words/1, min_heap_words/1, clamp/2, open_world/1, authorize/2]).
 
 -export_type([policy/0, capabilities/0, limits/0]).
 
@@ -62,7 +72,9 @@ the `trusted` preset. At a call, limits can only be lowered (`clamp/2`).
 %% The limits erlang_wasm applies to an instance; `timeout' and
 %% `max_heap_words' are the runner's.
 -define(INSTANCE_LIMITS, [fuel, max_depth, max_memory_pages, max_host_calls]).
--define(LIMIT_KEYS, [timeout, max_heap_words | ?INSTANCE_LIMITS]).
+-define(LIMIT_KEYS, [timeout, max_heap_words, min_heap_words | ?INSTANCE_LIMITS]).
+%% wasm_tools' own: the heap a runner starts with, in words (128 KiB).
+-define(MIN_HEAP_WORDS, 16384).
 
 %%% ---------------------------------------------------------------- build ---
 
@@ -302,9 +314,9 @@ public({A, _, _, _, _, _, _, _}) when A band 16#FF00 =:= 16#FF00 -> false;
 public({_, _, _, _, _, _, _, _}) -> true.
 
 limits_of(untrusted) ->
-    {false, wasm_limits:untrusted()};
+    {false, with_floor(wasm_limits:untrusted())};
 limits_of(trusted) ->
-    {true, wasm_limits:trusted()};
+    {true, with_floor(wasm_limits:trusted())};
 limits_of(Map) when is_map(Map) ->
     case maps:keys(Map) -- ?LIMIT_KEYS of
         [] -> ok;
@@ -315,12 +327,17 @@ limits_of(Map) when is_map(Map) ->
         {error, {invalid_limits, Keys}} ->
             fail(bad_limit, <<"a limit has a value it cannot have">>, #{limits => Keys})
     end,
+    case floor_ok(Map) of
+        true -> ok;
+        false -> fail(bad_limit, <<"min_heap_words is a non-negative integer">>,
+                      #{limits => [min_heap_words]})
+    end,
     case maps:get(timeout, Map, 1000) of
         infinity -> fail(bad_limit, <<"a timeout of infinity needs the trusted limits">>,
                          #{limit => timeout});
         _ -> ok
     end,
-    {false, maps:merge(wasm_limits:untrusted(), Map)};
+    {false, maps:merge(with_floor(wasm_limits:untrusted()), Map)};
 limits_of(Other) ->
     fail(bad_limit, <<"limits are untrusted, trusted or a map">>, #{got => Other}).
 
@@ -352,6 +369,21 @@ timeout(#{limits := L}) -> maps:get(timeout, L).
 -spec heap_words(policy()) -> pos_integer() | infinity.
 heap_words(#{limits := L}) -> maps:get(max_heap_words, L, infinity).
 
+-doc "The heap the runner process starts with, in words; never above its bound.".
+-spec min_heap_words(policy()) -> non_neg_integer().
+min_heap_words(#{limits := L}) ->
+    Floor = maps:get(min_heap_words, L, 0),
+    case maps:get(max_heap_words, L, infinity) of
+        infinity -> Floor;
+        Max -> min(Floor, Max)
+    end.
+
+with_floor(Limits) ->
+    Limits#{min_heap_words => ?MIN_HEAP_WORDS}.
+
+floor_ok(#{min_heap_words := W}) -> is_integer(W) andalso W >= 0;
+floor_ok(_) -> true.
+
 -doc """
 The policy for one call, with the limits it asks for: each the smaller of the
 two, so a call can lower a limit and never raise one.
@@ -362,14 +394,14 @@ clamp(Policy, Call) when map_size(Call) =:= 0 ->
 clamp(#{limits := L} = Policy, Call) when is_map(Call) ->
     case maps:keys(Call) -- ?LIMIT_KEYS of
         [] ->
-            case wasm_limits:validate(Call) of
-                ok ->
+            case wasm_limits:validate(Call) =:= ok andalso floor_ok(Call) of
+                true ->
                     Lowered = maps:map(fun(K, V) -> lower(V, maps:get(K, L, infinity)) end,
                                        Call),
                     {ok, Policy#{limits := maps:merge(L, Lowered)}};
-                {error, {invalid_limits, Keys}} ->
+                false ->
                     {error, err(bad_limit, <<"a limit has a value it cannot have">>,
-                                  #{limits => Keys})}
+                                #{limits => maps:keys(Call)})}
             end;
         [K | _] ->
             {error, err(bad_limit, <<"no such limit">>, #{limit => K})}

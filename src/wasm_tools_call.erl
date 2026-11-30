@@ -303,7 +303,10 @@ watch(#{tool := #{policy := Policy}, caller := Caller, alias := Alias,
                infinity -> [];
                Words -> [{max_heap_size, #{size => Words, kill => true,
                                            error_logger => false}}]
-           end,
+           end ++ case wasm_tools_policy:min_heap_words(Policy) of
+                      0 -> [];
+                      Floor -> [{min_heap_size, Floor}]
+                  end,
     {Runner, RunnerRef} = spawn_opt(fun() -> runner(Call) end, [monitor | Heap]),
     Caller ! {Ref, runner, Runner},
     Wait = case Deadline of

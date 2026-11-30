@@ -46,7 +46,9 @@ end_per_group(_, _Config) ->
 
 nothing_by_default(_) ->
     {ok, P} = wasm_tools_policy:new(#{}, untrusted),
-    ?assertEqual(wasm_limits:untrusted(), wasm_tools_policy:limits(P)),
+    ?assertEqual((wasm_limits:untrusted())#{min_heap_words => 16384},
+                 wasm_tools_policy:limits(P)),
+    ?assertEqual(16384, wasm_tools_policy:min_heap_words(P)),
     ?assertEqual(1000, wasm_tools_policy:timeout(P)),
     Opts = wasm_tools_policy:instance_opts(P),
     ?assertEqual(lists:sort([fuel, max_depth, max_memory_pages, max_host_calls,
@@ -186,7 +188,9 @@ bad_limits(_) ->
     %% A call that never ends needs the trusted preset, said out loud.
     {error, #{kind := bad_limit, ctx := #{limit := timeout}}} =
         wasm_tools_policy:new(#{}, #{timeout => infinity}),
-    {error, #{kind := bad_limit}} = wasm_tools_policy:new(#{}, lenient).
+    {error, #{kind := bad_limit}} = wasm_tools_policy:new(#{}, lenient),
+    {error, #{kind := bad_limit, ctx := #{limits := [min_heap_words]}}} =
+        wasm_tools_policy:new(#{}, #{min_heap_words => -1}).
 
 clamp_only_lowers(_) ->
     {ok, P} = wasm_tools_policy:new(#{}, #{fuel => 1000, timeout => 200}),
@@ -198,6 +202,11 @@ clamp_only_lowers(_) ->
     {ok, Bounded} = wasm_tools_policy:clamp(T, #{timeout => 75}),
     ?assertEqual(75, wasm_tools_policy:timeout(Bounded)),
     {error, #{kind := bad_limit}} = wasm_tools_policy:clamp(P, #{speed => 1}),
+    %% The heap floor is lowered like any limit, and never exceeds the bound.
+    {ok, NoFloor} = wasm_tools_policy:clamp(P, #{min_heap_words => 0}),
+    ?assertEqual(0, wasm_tools_policy:min_heap_words(NoFloor)),
+    {ok, Small} = wasm_tools_policy:new(#{}, #{max_heap_words => 1000}),
+    ?assertEqual(1000, wasm_tools_policy:min_heap_words(Small)),
     {error, #{kind := bad_limit}} = wasm_tools_policy:clamp(P, #{fuel => 0}).
 
 open_world(_) ->
