@@ -1,0 +1,5 @@
+%{
+  "h1": {:hex, :erlang_h1, "0.14.0", "e0cc127348e6dfe7d5ddda0497e659c6bef444f79c0f47b57dc435010894e596", [:rebar3], [], "hexpm", "563a8f9195632ba6aa2ddda5a6527dd570536b344e24fdc491f1f0ed56c50ecd"},
+  "h2": {:hex, :h2, "0.19.1", "05dbc49ffa03f7cb8d1570b1ada452dd4bb695cd65a1215ceb3a17bdb808b72d", [:rebar3], [], "hexpm", "6acebcd21ed871b318c00baba56af4a43383e9053ac4446983c9a6ea65886c85"},
+  "wasm": {:git, "https://github.com/benoitc/erlang_wasm.git", "721cb31f0ce83ab2c4f49a6434c7c4e14c4d2bcf", [tag: "0.15.0"]},
+}
