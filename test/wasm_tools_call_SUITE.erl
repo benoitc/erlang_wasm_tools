@@ -164,8 +164,11 @@ heap_limit(_) ->
                  {list, string}, #{fuel => infinity, max_heap_words => 1000000,
                                    max_memory_pages => 2048, timeout => 20000}),
     %% Instantiating a component already takes part of the runner's heap, so the
-    %% bound sits between a small call and a result of 600,000 strings.
-    Big = binary:copy(<<"a,">>, 600000),
+    %% bound sits between a small call and a result of 100,000 strings: the
+    %% limit is reached from about 10,000. A larger input only makes the guest
+    %% split for longer before it is reached, and a slow machine then meets the
+    %% deadline first.
+    Big = binary:copy(<<"a,">>, 100000),
     {error, #{class := exhaustion, kind := heap_limit}} =
         wasm_tools_call:call(Split, #{<<"input">> => Big, <<"sep">> => $,}, #{}),
     {ok, [<<"a">>, <<"b">>]} =
@@ -273,7 +276,7 @@ observer_sees_each_outcome(_) ->
     Split = tool("data_transform", <<"split">>, [{<<"input">>, string}, {<<"sep">>, char}],
                  {list, string}, #{fuel => infinity, max_heap_words => 1000000,
                                    max_memory_pages => 2048, timeout => 20000}),
-    {error, _} = wasm_tools_call:call(Split, #{<<"input">> => binary:copy(<<"a,">>, 600000),
+    {error, _} = wasm_tools_call:call(Split, #{<<"input">> => binary:copy(<<"a,">>, 100000),
                                                <<"sep">> => $,}, Obs),
     {start, _, _} = event(),
     {exception, _, #{class := exhaustion, kind := heap_limit}} = event(),
