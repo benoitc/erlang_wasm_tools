@@ -158,6 +158,7 @@ resources that live across calls, streams, or control over instantiation.
 | send and receive JSON | [JSON mapping](docs/json.md) |
 | know what is supported, and with which toolchains | [Features] |
 | know what a call costs | [Benchmarks](docs/benchmarks.md) |
+| see whole programs | the examples in the repository: `examples/erlang/` and `examples/elixir/` |
 | change the library | [Architecture](docs/architecture.md), [Contributing] |
 
 The published documentation is on [HexDocs][Documentation].
