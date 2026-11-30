@@ -52,10 +52,19 @@ it, as `authorize/2` does, and give helpers that modules share `-doc false`.
 | `wasm_tools_json_SUITE`, `wasm_tools_json_prop_SUITE` | the JSON mapping, by example and by property |
 | `wasm_tools_mcp_SUITE` | MCP, through barrel_mcp's server and client |
 | `wasm_tools_docs_SUITE` | every Erlang block of these pages |
+| `wasm_tools_examples_SUITE` | every example in `examples/` runs as written; the Elixir one through `mix test`, skipped without `mix` |
+| `wasm_tools_interop_SUITE` | the same calls in wasmtime, answers compared; skipped without `wasmtime` |
 | `wasm_tools_bench_SUITE` | measurements, in a `bench` group not run by default |
 
+`test/wasm_tools_test.erl` holds what the suites share: where the test
+components are, a load that retries while the node refuses it for its load
+rate, and a one-response HTTP server.
+
 The test components are in `test/fixtures/component/`, with their Rust sources
-and WIT; `scripts/build-fixtures.sh` builds them.
+and WIT; `scripts/build-fixtures.sh` builds them. Whole programs are in
+`examples/erlang/` (the calculator, data transform, HTTP client, custom host and
+MCP server; each module says how to run it) and `examples/elixir/` (a Mix
+project).
 
 ## Processes
 
