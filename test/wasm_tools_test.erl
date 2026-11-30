@@ -4,7 +4,8 @@ What the suites share: where the test components are, and a one-response HTTP
 server on loopback.
 """.
 
--export([fixture/1, read_fixture/1, http_server/0, stop_http_server/1, echo_server/0]).
+-export([fixture/1, read_fixture/1, load/1, load/2, http_server/0, stop_http_server/1,
+         echo_server/0]).
 
 -doc "The path of `test/fixtures/component/<Name>.component.wasm`.".
 -spec fixture(string()) -> file:filename().
@@ -17,6 +18,29 @@ fixture(Name) ->
 read_fixture(Name) ->
     {ok, Bin} = file:read_file(fixture(Name)),
     Bin.
+
+-doc """
+`wasm_tools:load/2`, tried again for up to two seconds while erlang_wasm refuses
+it for the load rate (50 module loads a second on a node). The suites load many
+components in quick succession; only `wasm_tools_SUITE:load_rate_is_overloaded/1`
+wants to see the refusal, and it calls `wasm_tools:load/1` itself.
+""".
+-spec load(term()) -> {ok, wasm_tools:component()} | {error, wasm_tools:error()}.
+load(Source) ->
+    load(Source, #{}).
+
+-spec load(term(), term()) -> {ok, wasm_tools:component()} | {error, wasm_tools:error()}.
+load(Source, Opts) ->
+    load(Source, Opts, 20).
+
+load(Source, Opts, Tries) ->
+    case wasm_tools:load(Source, Opts) of
+        {error, #{kind := load_rate_exceeded}} when Tries > 1 ->
+            timer:sleep(100),
+            load(Source, Opts, Tries - 1);
+        Result ->
+            Result
+    end.
 
 -doc """
 An HTTP/1.1 server on a free loopback port that answers every request with

@@ -255,7 +255,7 @@ load(Name) ->
     load(Name, #{}).
 
 load(Name, Opts) ->
-    {ok, C} = wasm_tools:load({file, wasm_tools_test:fixture(Name)}, Opts),
+    {ok, C} = wasm_tools_test:load({file, wasm_tools_test:fixture(Name)}, Opts),
     C.
 
 %% `custom_host' whose `kv.get' reports its runner and waits for a release.

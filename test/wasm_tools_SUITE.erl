@@ -85,7 +85,7 @@ inspect_refuses_what_is_not_a_component(_) ->
 %%% ----------------------------------------------------------------- load ---
 
 load_and_call(_) ->
-    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator")),
     {ok, 42} = wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 20, <<"b">> => 22}),
     {ok, 42} = wasm_tools:call(Calc, <<"multiply">>, #{<<"a">> => 6, <<"b">> => 7}),
     {error, #{class := argument, ctx := #{path := [<<"a">>]}}} =
@@ -93,7 +93,7 @@ load_and_call(_) ->
     ok = wasm_tools:unload(Calc).
 
 unload(_) ->
-    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator")),
     Holder = wasm_tools_component:holder(Calc),
     ok = wasm_tools:unload(Calc),
     ?assertNot(is_process_alive(Holder)),
@@ -105,7 +105,7 @@ unload(_) ->
 owner_exit_unloads(_) ->
     Self = self(),
     Owner = spawn(fun() ->
-                          {ok, C} = wasm_tools:load(fixture("calculator")),
+                          {ok, C} = wasm_tools_test:load(fixture("calculator")),
                           Self ! {loaded, C},
                           receive stop -> ok end
                   end),
@@ -121,7 +121,7 @@ owner_option(_) ->
     Keeper = spawn(fun() -> receive stop -> ok end end),
     Self = self(),
     Loader = spawn(fun() ->
-                           Self ! {loaded, wasm_tools:load(fixture("calculator"),
+                           Self ! {loaded, wasm_tools_test:load(fixture("calculator"),
                                                            #{owner => Keeper})}
                    end),
     {ok, Calc} = receive {loaded, R} -> R after 5000 -> ct:fail(no_load) end,
@@ -132,7 +132,7 @@ owner_option(_) ->
     wait_dead(wasm_tools_component:holder(Calc)).
 
 value_moves_between_processes(_) ->
-    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator")),
     Self = self(),
     _ = spawn(fun() -> Self ! {r, wasm_tools:call(Calc, <<"add">>, #{<<"a">> => 2,
                                                                      <<"b">> => 3})}
@@ -142,14 +142,14 @@ value_moves_between_processes(_) ->
 
 digest(_) ->
     {ok, #{digest := Digest}} = wasm_tools:inspect(fixture("calculator")),
-    {ok, C} = wasm_tools:load(fixture("calculator"), #{sha256 => string:uppercase(Digest)}),
+    {ok, C} = wasm_tools_test:load(fixture("calculator"), #{sha256 => string:uppercase(Digest)}),
     ok = wasm_tools:unload(C),
     {error, #{class := invalid, kind := digest_mismatch}} =
-        wasm_tools:load(fixture("calculator"), #{sha256 => binary:copy(<<"0">>, 64)}).
+        wasm_tools_test:load(fixture("calculator"), #{sha256 => binary:copy(<<"0">>, 64)}).
 
 too_large(_) ->
     {error, #{class := invalid, kind := too_large}} =
-        wasm_tools:load(fixture("calculator"), #{max_bytes => 100}),
+        wasm_tools_test:load(fixture("calculator"), #{max_bytes => 100}),
     {error, #{class := invalid, kind := too_large}} =
         wasm_tools:inspect({binary, binary:copy(<<0>>, 65 * 1024 * 1024)}).
 
@@ -157,28 +157,28 @@ too_large(_) ->
 -dialyzer({nowarn_function, [bad_sources/1, unknown_tool/1]}).
 bad_sources(_) ->
     {error, #{class := invalid, kind := unreadable}} =
-        wasm_tools:load({file, "/nonexistent/x.wasm"}),
-    {error, #{class := invalid, kind := bad_source}} = wasm_tools:load("calculator.wasm"),
+        wasm_tools_test:load({file, "/nonexistent/x.wasm"}),
+    {error, #{class := invalid, kind := bad_source}} = wasm_tools_test:load("calculator.wasm"),
     {error, #{class := invalid, kind := bad_option}} =
-        wasm_tools:load(fixture("calculator"), [{sha256, <<"x">>}]).
+        wasm_tools_test:load(fixture("calculator"), [{sha256, <<"x">>}]).
 
 missing_import(_) ->
     {error, #{class := link, kind := missing_import,
               ctx := #{missing := [{<<"example:app/kv">>, <<"get">>},
                                    {<<"example:app/kv">>, <<"put">>}]}}} =
-        wasm_tools:load(fixture("custom_host")).
+        wasm_tools_test:load(fixture("custom_host")).
 
 host_interface(_) ->
     Kv = fun(<<"get">>, [K], #{context := #{tenant := T}}) -> {some, <<T/binary, ":", K/binary>>};
             (<<"put">>, [_, _], _) -> undefined
          end,
-    {ok, App} = wasm_tools:load(fixture("custom_host"), #{host => #{<<"example:app/kv">> => Kv}}),
+    {ok, App} = wasm_tools_test:load(fixture("custom_host"), #{host => #{<<"example:app/kv">> => Kv}}),
     {ok, <<"k=acme:k">>} = wasm_tools:call(App, <<"run">>, #{<<"key">> => <<"k">>},
                                            #{context => #{tenant => <<"acme">>}}),
     ok = wasm_tools:unload(App).
 
 wasi_imports_link(_) ->
-    {ok, Http} = wasm_tools:load(fixture("http_client")),
+    {ok, Http} = wasm_tools_test:load(fixture("http_client")),
     {ok, {error, Denied}} = wasm_tools:call(Http, <<"fetch">>,
                                             #{<<"url">> => <<"http://127.0.0.1:9/">>}),
     ?assertMatch({_, _}, binary:match(Denied, <<"HttpRequestDenied">>)),
@@ -195,13 +195,13 @@ load_rate_is_overloaded(_) ->
         [E || #{} = E <- Results],
     %% Let the window pass for the cases that follow.
     timer:sleep(1100),
-    {ok, C} = wasm_tools:load(fixture("calculator")),
+    {ok, C} = wasm_tools_test:load(fixture("calculator")),
     ok = wasm_tools:unload(C).
 
 %%% ----------------------------------------------------------------- call ---
 
 complex_types(_) ->
-    {ok, Data} = wasm_tools:load(fixture("data_transform")),
+    {ok, Data} = wasm_tools_test:load(fixture("data_transform")),
     {ok, {ok, #{<<"name">> := <<"Ada">>}}} =
         wasm_tools:call(Data, <<"normalize">>,
                         #{<<"p">> => #{<<"name">> => <<" Ada ">>, <<"age">> => 36,
@@ -215,7 +215,7 @@ complex_types(_) ->
     ok = wasm_tools:unload(Data).
 
 interface_exports(_) ->
-    {ok, Multi} = wasm_tools:load(fixture("multi_iface")),
+    {ok, Multi} = wasm_tools_test:load(fixture("multi_iface")),
     {ok, 3} = wasm_tools:call(Multi, <<"math_add">>, #{<<"a">> => 1, <<"b">> => 2}),
     {ok, <<"HI">>} = wasm_tools:call(Multi, <<"text_upper">>, #{<<"s">> => <<"hi">>}),
     {ok, <<"1.0.0">>} = wasm_tools:call(Multi, <<"version">>, #{}),
@@ -225,7 +225,7 @@ interface_exports(_) ->
     ok = wasm_tools:unload(Multi).
 
 name_conflict(_) ->
-    {ok, C} = wasm_tools:load(fixture("iface_conflict")),
+    {ok, C} = wasm_tools_test:load(fixture("iface_conflict")),
     {error, #{class := link, kind := unknown_tool}} =
         wasm_tools:call(C, <<"ops_run">>, #{<<"x">> => 1}),
     {ok, 2} = wasm_tools:call(C, <<"example:alpha/ops@1.0.0#run">>, #{<<"x">> => 1}),
@@ -234,7 +234,7 @@ name_conflict(_) ->
     ok = wasm_tools:unload(C).
 
 not_callable(_) ->
-    {ok, C} = wasm_tools:load(fixture("erlang_wasm/counter")),
+    {ok, C} = wasm_tools_test:load(fixture("erlang_wasm/counter")),
     {error, #{class := invalid, kind := not_callable, ctx := #{reason := resource}}} =
         wasm_tools:call(C, <<"example:counter/counters#[constructor]counter">>,
                         #{<<"init">> => 1}),
@@ -243,14 +243,14 @@ not_callable(_) ->
     ok = wasm_tools:unload(C).
 
 unknown_tool(_) ->
-    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator")),
     {error, #{class := link, kind := unknown_tool}} = wasm_tools:call(Calc, <<"sub">>, #{}),
     {error, #{class := link, kind := unknown_tool}} = wasm_tools:call(Calc, add, #{}),
     ok = wasm_tools:unload(Calc).
 
 describe_and_list(_) ->
     Meta = #{<<"add">> => #{title => <<"Add">>, description => <<"Add two integers">>}},
-    {ok, Calc} = wasm_tools:load(fixture("calculator"), #{meta => Meta}),
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator"), #{meta => Meta}),
     {ok, #{name := <<"add">>, export := <<"add">>, interface := none,
            params := [{<<"a">>, s32}, {<<"b">>, s32}], result := s32, callable := true,
            meta := #{title := <<"Add">>}}} = wasm_tools:describe(Calc, <<"add">>),
@@ -260,37 +260,37 @@ describe_and_list(_) ->
     ok = wasm_tools:unload(Calc).
 
 schemas(_) ->
-    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator")),
     {ok, #{input := #{<<"required">> := [<<"a">>, <<"b">>]},
            output := #{<<"properties">> := #{<<"result">> := _}}}} =
         wasm_tools:schema(Calc, <<"add">>),
     ok = wasm_tools:unload(Calc),
-    {ok, Counter} = wasm_tools:load(fixture("erlang_wasm/counter")),
+    {ok, Counter} = wasm_tools_test:load(fixture("erlang_wasm/counter")),
     {error, #{kind := not_callable}} =
         wasm_tools:schema(Counter, <<"example:counter/counters#make-counter">>),
     ok = wasm_tools:unload(Counter).
 
 check(_) ->
-    {ok, Calc} = wasm_tools:load(fixture("calculator")),
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator")),
     ok = wasm_tools:check(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => 2}),
     {error, #{class := argument, ctx := #{path := [<<"b">>]}}} =
         wasm_tools:check(Calc, <<"add">>, #{<<"a">> => 1, <<"b">> => <<"2">>}),
     ok = wasm_tools:unload(Calc).
 
 capabilities_and_limits(_) ->
-    {ok, L} = wasm_tools:load(fixture("limits"), #{limits => #{fuel => 100000}}),
+    {ok, L} = wasm_tools_test:load(fixture("limits"), #{limits => #{fuel => 100000}}),
     {error, #{class := exhaustion, kind := out_of_fuel}} =
         wasm_tools:call(L, <<"spin">>, #{<<"n">> => 100000000}),
     {error, #{class := exhaustion, kind := memory_limit}} =
         wasm_tools:call(L, <<"grow">>, #{<<"mib">> => 32}),
     ok = wasm_tools:unload(L),
     {error, #{class := invalid, kind := bad_capability}} =
-        wasm_tools:load(fixture("limits"), #{capabilities => #{shell => true}}),
+        wasm_tools_test:load(fixture("limits"), #{capabilities => #{shell => true}}),
     {error, #{class := invalid, kind := bad_limit}} =
-        wasm_tools:load(fixture("limits"), #{limits => #{timeout => infinity}}).
+        wasm_tools_test:load(fixture("limits"), #{limits => #{timeout => infinity}}).
 
 start_await_cancel(_) ->
-    {ok, L} = wasm_tools:load(fixture("limits"), #{limits => #{fuel => infinity,
+    {ok, L} = wasm_tools_test:load(fixture("limits"), #{limits => #{fuel => infinity,
                                                                timeout => 10000}}),
     {ok, Fast} = wasm_tools:start_call(L, <<"spin">>, #{<<"n">> => 10}, #{}),
     {ok, _} = wasm_tools:await(Fast, 5000),
@@ -304,7 +304,7 @@ start_await_cancel(_) ->
 observers(_) ->
     Test = self(),
     Obs = fun(Event, M, Meta) -> Test ! {event, Event, M, Meta} end,
-    {ok, Calc} = wasm_tools:load(fixture("calculator"), #{observer => Obs}),
+    {ok, Calc} = wasm_tools_test:load(fixture("calculator"), #{observer => Obs}),
     receive {event, [wasm_tools, load, stop], #{duration := _, size := _},
              #{class := ok, digest := _}} -> ok
     after 1000 -> ct:fail(no_load_event)
@@ -316,7 +316,7 @@ observers(_) ->
     receive {event, [wasm_tools, call, stop], _, #{class := ok}} -> ok
     after 1000 -> ct:fail(no_stop_event)
     end,
-    {error, _} = wasm_tools:load(fixture("custom_host"), #{observer => Obs}),
+    {error, _} = wasm_tools_test:load(fixture("custom_host"), #{observer => Obs}),
     receive {event, [wasm_tools, load, stop], _, #{class := link, kind := missing_import}} -> ok
     after 1000 -> ct:fail(no_failed_load_event)
     end,
@@ -324,7 +324,7 @@ observers(_) ->
 
 %% Each call has its own instance.
 isolation(_) ->
-    {ok, L} = wasm_tools:load(fixture("limits")),
+    {ok, L} = wasm_tools_test:load(fixture("limits")),
     {ok, 1} = wasm_tools:call(L, <<"bump">>, #{}),
     {ok, 1} = wasm_tools:call(L, <<"bump">>, #{}),
     ok = wasm_tools:unload(L).

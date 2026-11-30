@@ -64,7 +64,7 @@ same(Config, Fixture, Name, Args, Invoke) ->
     ?assertEqual({Invoke, wave(Value)}, {Invoke, string:trim(Out)}).
 
 call(Fixture, Name, Args) ->
-    {ok, C} = wasm_tools:load({file, wasm_tools_test:fixture(Fixture)}),
+    {ok, C} = wasm_tools_test:load({file, wasm_tools_test:fixture(Fixture)}),
     try wasm_tools:call(C, Name, Args)
     after wasm_tools:unload(C)
     end.
