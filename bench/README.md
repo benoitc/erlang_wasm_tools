@@ -14,7 +14,7 @@ a change; to use wasm_tools you do not.
 | `scripts/measure.sh` | runs one measurement from the repository and keeps its output, with the load averages, in `results` |
 | `scripts/toolchains.sh` | the toolchain rows, one run at a time, each after the machine has been quiet for 30 s |
 | `scripts/heapfloor.erl`, `scripts/floortp.erl` | the heap floor tables |
-| `scripts/probe_tc.erl`, `scripts/probe_rust.erl`, `scripts/probe_fetch3.erl` | the toolchain rows: load, first call, and the calls after it |
+| `scripts/probe_tc.erl`, `scripts/probe_rust.erl`, `scripts/probe_fetch3.erl`, `scripts/probe_config.erl` | the toolchain rows: load, first call, and the calls after it; `probe_config` for a component that reads `wasi:config/store`, called with no `http` grant so its request is refused |
 
 The suite tables come from `test/wasm_tools_bench_SUITE.erl`.
 
@@ -26,8 +26,10 @@ The suite tables come from `test/wasm_tools_bench_SUITE.erl`.
    you measure: `rebar3 as test compile`.
 3. Compile the scripts into a directory next to the repository, for example
    `erlc -o ../probes bench/scripts/*.erl`, and put there the components the
-   toolchain rows use: the Python and JavaScript calculators, built as
-   `docs/features.md` says, and Wassette's `fetch_rs.wasm`. `measure.sh` and
+   toolchain rows use: the Python, JavaScript, TinyGo and Go calculators,
+   built as `docs/features.md` says, and Wassette's `fetch_rs.wasm`,
+   `get-weather-js.wasm` and `github-js.wasm`, pulled from `ghcr.io/microsoft`
+   and checked against their manifest's digest. `measure.sh` and
    `toolchains.sh` expect the repository in `~/wasm_tools_bench/repo` and the
    scripts in `~/wasm_tools_bench/probes`; change those paths for yours.
 4. Run one measurement at a time, through `measure.sh`, and run it again when

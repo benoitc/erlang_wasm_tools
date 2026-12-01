@@ -24,7 +24,8 @@
              "test/fixtures/component/data_transform.component.wasm",
              "test/fixtures/component/http_client.component.wasm",
              "test/fixtures/component/limits.component.wasm",
-             "test/fixtures/component/erlang_wasm/wasienv.component.wasm"]},
+             "test/fixtures/component/erlang_wasm/wasienv.component.wasm",
+             "test/fixtures/component/erlang_wasm/configget.component.wasm"]},
     %% The documentation reviews are records for the maintainers, not guides.
     {exclude_paths, ["docs/reviews"]}
 ]}.

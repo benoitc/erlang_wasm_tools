@@ -1,0 +1,11 @@
+== tc_github1: start 2026-12-01 19:27:37, load averages { 1.04 1.34 1.19 }
+=WARNING REPORT==== 1-Dec-2026::19:27:37.850668 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+erlang_wasm 0.17.0, OTP 29
+size 13328014 bytes
+without config: {error,link,missing_import}
+load 1940 ms
+first call get-repository = {ok,{error,
+                                    <<"Failed to fetch /repos/octocat/hello-world: TypeError: NetworkError when attempting to fetch resource">>}} in 85 ms
+next 10: [{ok,{error,<<"Failed to fetch /repos/octocat/hello-world: TypeError: NetworkError when attempting to fetch resource">>}}]; ms min 94 median 94 max 98
+== tc_github1: end 2026-12-01 19:27:40, exit 0, load averages { 1.04 1.34 1.19 }

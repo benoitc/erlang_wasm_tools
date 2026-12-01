@@ -1,0 +1,10 @@
+== tc_weather1: start 2026-12-01 19:27:05, load averages { 1.21 1.40 1.20 }
+=WARNING REPORT==== 1-Dec-2026::19:27:05.160111 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+erlang_wasm 0.17.0, OTP 29
+size 11617739 bytes
+without config: {error,link,missing_import}
+load 1673 ms
+first call get-weather = {ok,{error,<<"NetworkError when attempting to fetch resource">>}} in 63 ms
+next 10: [{ok,{error,<<"NetworkError when attempting to fetch resource">>}}]; ms min 48 median 49 max 52
+== tc_weather1: end 2026-12-01 19:27:07, exit 0, load averages { 1.19 1.39 1.20 }

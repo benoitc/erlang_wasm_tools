@@ -1,9 +1,12 @@
 # Components copied from erlang_wasm
 
-These seven components are copied unchanged from erlang_wasm's
-`test/fixtures/component/` at commit `fea406d` (Apache-2.0, same author), with
-their WIT. Their Rust sources and build script stay in erlang_wasm
-(`scripts/build-component-fixture.sh`); copy them again from there if they change.
+These eight components are copied unchanged from erlang_wasm's
+`test/fixtures/component/` (Apache-2.0, same author), with their WIT: seven at
+commit `fea406d`, and `configget` at the 0.17.0 release (`e0ed91a`), with its
+text source. The Rust sources and build scripts stay in erlang_wasm
+(`scripts/build-component-fixture.sh`, and
+`scripts/build-wat-component-fixtures.sh` for `configget`); copy them again
+from there if they change.
 
 | file | what it gives the tests |
 | --- | --- |
@@ -14,3 +17,4 @@ their WIT. Their Rust sources and build script stay in erlang_wasm
 | `wasienv.component.wasm` | wasi:cli/environment: the variables, arguments and working directory the host gives |
 | `wasitcp.component.wasm` | wasi:sockets TCP: `echo-to` connects to an address and port and echoes a message |
 | `wasifs.component.wasm` | wasi:filesystem through the first preopened directory: read, list, write, remove |
+| `configget.component.wasm` | wasi:config/store 0.2.0-rc.1: `present` reads `hello`, `missing` reads a key never given; 1 for a value, 0 for none |

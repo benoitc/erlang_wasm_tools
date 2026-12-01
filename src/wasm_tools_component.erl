@@ -80,8 +80,9 @@ What a component exports and imports, read without running guest code.
 (`undefined` when it collides), `export`, `interface`, `func`, `kind`,
 `params`, `result` and `callable`; each import with its `interface`, `funcs`
 and `provider`: `wasi` (the WASI 0.2 host provides it), `network` (wasi:sockets,
-always given, reaching nothing without the `network` capability) or
-`application` (a host interface you give at load).
+always given, reaching nothing without the `network` capability), `config`
+(wasi:config/store, given only with the `config` capability) or `application`
+(a host interface you give at load).
 """.
 -spec inspect(source()) -> {ok, map()} | {error, error()}.
 inspect(Source) ->
@@ -404,6 +405,7 @@ missing_imports(Imports, Policy, Host) ->
 provider(Name) ->
     case wasm_tools_host:host_key(Name) of
         <<"wasi:sockets/", _/binary>> -> network;
+        <<"wasi:config/", _/binary>> -> config;
         <<"wasi:", _/binary>> = Key ->
             Wasi = [I || {I, _} <- maps:keys(wasi_preview2:command(#{}))],
             case lists:member(Key, Wasi) of

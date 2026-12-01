@@ -14,7 +14,7 @@ each grant reaches only what it names and each limit stops what it bounds.
 -export([all/0, groups/0, init_per_group/2, end_per_group/2]).
 -export([nothing_by_default/1, unknown_capability/1, http_hosts/1, http_addresses/1,
          bad_http/1, http_reaches_only_its_hosts/1, sockets_need_network/1,
-         bad_mounts/1, bad_env/1, bad_network/1, limits_presets/1,
+         bad_mounts/1, bad_env/1, bad_config/1, bad_network/1, limits_presets/1,
          bad_limits/1, clamp_only_lowers/1, open_world/1,
          fuel_stops_a_loop/1, memory_limit_stops_growth/1,
          network_reaches_only_its_grant/1, env_is_only_what_is_given/1,
@@ -26,7 +26,7 @@ all() ->
 groups() ->
     [{checks, [parallel],
       [nothing_by_default, unknown_capability, http_hosts, http_addresses, bad_http,
-       bad_mounts, bad_env, bad_network, limits_presets, bad_limits,
+       bad_mounts, bad_env, bad_config, bad_network, limits_presets, bad_limits,
        clamp_only_lowers, open_world]},
      {enforced, [],
       [fuel_stops_a_loop, memory_limit_stops_growth, network_reaches_only_its_grant,
@@ -161,6 +161,24 @@ bad_env(_) ->
       end,
       [[{"A", <<"1">>}], [{<<"A">>, 1}], [{<<"A=B">>, <<"1">>}],
        [{<<"A">>, <<"1">>}, {<<"A">>, <<"2">>}], [{<<>>, <<"1">>}], env]).
+
+%% erlang_wasm raises on a key or value that is not UTF-8 when it builds the
+%% imports; the policy refuses it at load instead, with the other bad shapes.
+bad_config(_) ->
+    {ok, P} = wasm_tools_policy:new(#{config => #{<<"k">> => <<"v">>}}, untrusted),
+    ?assertMatch(#{{<<"wasi:config/store">>, <<"get">>} := _},
+                 wasm_tools_policy:wasi_imports(P)),
+    {ok, None} = wasm_tools_policy:new(#{}, untrusted),
+    ?assertEqual([], [K || {<<"wasi:config/", _/binary>>, _} = K
+                               <- maps:keys(wasm_tools_policy:wasi_imports(None))]),
+    lists:foreach(
+      fun(Values) ->
+              {error, #{kind := bad_capability, ctx := #{capability := config}}} =
+                  wasm_tools_policy:new(#{config => Values}, untrusted)
+      end,
+      [[{"k", <<"v">>}], [{<<"k">>, 1}], [{<<"k">>, <<"a">>}, {<<"k">>, <<"b">>}],
+       [{<<255>>, <<"v">>}], [{<<"k">>, <<16#C3>>}], #{<<"k">> => <<255, 254>>},
+       config]).
 
 bad_network(_) ->
     {ok, _} = wasm_tools_policy:new(

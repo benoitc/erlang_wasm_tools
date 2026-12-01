@@ -1,0 +1,10 @@
+== tc_py2: start 2026-12-01 19:28:11, load averages { 0.98 1.29 1.17 }
+=WARNING REPORT==== 1-Dec-2026::19:28:11.274863 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+erlang_wasm 0.17.0, OTP 29
+size 18320057 bytes
+inspect 30 ms: [<<"exports_init">>,<<"add">>,<<"multiply">>]
+load 1124 ms
+first call add(20, 22) = {ok,42} in 101 ms
+next 10 multiply(6, 7): [{ok,42}]; ms min 79 median 79 max 81
+== tc_py2: end 2026-12-01 19:28:13, exit 0, load averages { 0.98 1.28 1.17 }
