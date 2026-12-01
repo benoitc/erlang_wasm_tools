@@ -18,6 +18,10 @@ Nothing is granted unless you name it:
 | `env` | `[{Name, Value}]` or `#{Name => Value}`, binaries | exactly those variables, never the node's |
 | `network` | an erlang_wasm network grant (`wasi_net`) | wasi:sockets and wasi:http to the addresses and ports it names |
 | `http` | `[Host \| {Host, Port}]` | outbound wasi:http to those hosts, and no sockets and no name lookups |
+| `config` | `[{Key, Value}]` or `#{Key => Value}`, UTF-8 binaries | `wasi:config/store` answering those values, and absent for any other key |
+
+Without `config`, a component that imports `wasi:config/store` does not load:
+`load/2` refuses it with `kind := missing_import`.
 
 An `http` host is a name (`<<"api.example.com">>`), a wildcard for its
 subdomains (`<<"*.example.org">>`, which does not match `example.org`
@@ -67,7 +71,8 @@ throughput under many concurrent calls. `docs/benchmarks.md` has the numbers;
                                           read_only | read_write}],
                           env => [{binary(), binary()}] | #{binary() => binary()},
                           network => map(),
-                          http => [binary() | {binary(), inet:port_number()}]}.
+                          http => [binary() | {binary(), inet:port_number()}],
+                          config => [{binary(), binary()}] | #{binary() => binary()}}.
 
 -type limits() :: untrusted | trusted | #{atom() => term()}.
 
@@ -114,7 +119,7 @@ new(Caps, _Limits) ->
     {error, err(bad_capability, <<"capabilities must be a map">>, #{got => Caps})}.
 
 wasi_opts(Caps) ->
-    case maps:keys(Caps) -- [filesystem, env, network, http] of
+    case maps:keys(Caps) -- [filesystem, env, network, http, config] of
         [] -> ok;
         [K | _] -> fail(bad_capability, <<"no such capability">>, #{capability => K})
     end,
@@ -128,7 +133,13 @@ wasi_opts(Caps) ->
                         {ok, Hosts} -> http(Hosts);
                         error -> {#{}, []}
                     end,
-    {maps:merge(Net, Http#{preopens => Fs, env => Env}), Rules}.
+    %% Without the option erlang_wasm gives no wasi:config/store, so a
+    %% component that imports it is refused at load, as before 0.17.
+    Config = case maps:find(config, Caps) of
+                 {ok, Values} -> #{config => config(Values)};
+                 error -> #{}
+             end,
+    {maps:merge(maps:merge(Net, Config), Http#{preopens => Fs, env => Env}), Rules}.
 
 mounts(Mounts) when is_list(Mounts) ->
     Checked = [mount(M) || M <- Mounts],
@@ -177,6 +188,35 @@ var({Name, Value} = V) when is_binary(Name), Name =/= <<>>, is_binary(Value) ->
 var(V) ->
     fail(bad_capability, <<"a variable is {Name, Value}, both binaries">>,
          #{capability => env, got => V}).
+
+%% erlang_wasm raises on a key or value that is not UTF-8, when it builds the
+%% imports; checked here, it is a value at load.
+config(Values) when is_map(Values) ->
+    config(lists:sort(maps:to_list(Values)));
+config(Values) when is_list(Values) ->
+    Checked = [entry(E) || E <- Values],
+    Keys = [K || {K, _} <- Checked],
+    case Keys -- lists:usort(Keys) of
+        [] -> maps:from_list(Checked);
+        [Dup | _] -> fail(bad_capability, <<"a key is given twice">>,
+                          #{capability => config, key => Dup})
+    end;
+config(Other) ->
+    fail(bad_capability, <<"config must be a list or a map of binaries">>,
+         #{capability => config, got => Other}).
+
+entry({Key, Value} = E) when is_binary(Key), is_binary(Value) ->
+    case utf8(Key) andalso utf8(Value) of
+        true -> E;
+        false -> fail(bad_capability, <<"a key and its value are UTF-8">>,
+                      #{capability => config, key => Key})
+    end;
+entry(E) ->
+    fail(bad_capability, <<"a value is {Key, Value}, both binaries">>,
+         #{capability => config, got => E}).
+
+utf8(Bin) ->
+    unicode:characters_to_binary(Bin, utf8, utf8) =:= Bin.
 
 %% erlang_wasm reads the grant when it builds the imports, and raises on one it
 %% cannot read; building them here once turns that into a value at load.

@@ -18,7 +18,7 @@ the test suites.
 | resources (`own`, `borrow`), across calls | not supported: a handle dies with the instance of its call. Use erlang_wasm's `wasm_component` |
 | async functions, streams, futures | not supported |
 | WASI 0.3 components | not supported (erlang_wasm runs them; wasm_tools gives 0.2 imports only) |
-| `wasi:config` | not supported: erlang_wasm has no host for it, so a component that imports it does not load |
+| `wasi:config/store` 0.2.0-rc.1 | supported, with the `config` capability (erlang_wasm 0.17); without it a component that imports it does not load |
 | a fresh instance per call | always; no instance is reused or kept between calls |
 | snapshots of an initialized instance | not yet: a component that embeds an interpreter starts it on every call |
 
@@ -28,6 +28,7 @@ the test suites.
 | --- | --- |
 | directories, read-only or writable | supported |
 | environment variables, given explicitly | supported |
+| configuration values for `wasi:config/store`, given explicitly | supported (erlang_wasm 0.17) |
 | HTTP by host name, wildcard or literal address, non-public addresses refused | supported (erlang_wasm 0.16) |
 | sockets to addresses and ports | supported, through an erlang_wasm network grant |
 | sockets without a grant | the interfaces link, every operation is refused |

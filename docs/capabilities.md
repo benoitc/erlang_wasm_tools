@@ -30,6 +30,7 @@ wasm_tools:call(Env, <<"env">>, #{}).
 | `env` | `#{Name => Value}` or `[{Name, Value}]`, binaries | those variables, never the node's |
 | `http` | `[Host \| {Host, Port}]` | outbound HTTP to those hosts, with no sockets and no name lookups |
 | `network` | an erlang_wasm network grant | sockets and HTTP to the addresses and ports it names |
+| `config` | `#{Key => Value}` or `[{Key, Value}]`, UTF-8 binaries | `wasi:config/store` answering those values, and nothing for any other key |
 
 Clocks and random numbers are always available: erlang_wasm gives them to every
 component. Standard output and error are discarded.
@@ -74,6 +75,29 @@ wasm_tools:authorize(Http, Request#{address => {10, 0, 0, 1}}).
 %% => deny
 ```
 
+## Give configuration values
+
+A component that reads its settings through `wasi:config/store`, as several of
+Wassette's examples do, gets them from the `config` capability. Without it,
+the component does not load.
+
+<!-- check: run -->
+```erlang
+Configget = {file, "test/fixtures/component/erlang_wasm/configget.component.wasm"},
+{error, #{class := link, kind := missing_import}} = wasm_tools:load(Configget),
+{ok, Cfg} = wasm_tools:load(Configget,
+                            #{capabilities => #{config => #{<<"hello">> => <<"world">>}}}),
+{ok, 1} = wasm_tools:call(Cfg, <<"present">>, #{}),
+wasm_tools:call(Cfg, <<"missing">>, #{}).
+%% => {ok, 0}
+```
+
+- `present` reads `hello`, which you gave, and answers 1 for a value; `missing`
+  reads a key you left out, which the component sees as absent, and answers 0.
+- Keys and values are UTF-8 binaries; anything else is refused at load.
+- The component can read every value you give, as it can an environment
+  variable: give a secret only to a component you trust with it.
+
 ## Set limits
 
 <!-- check: run -->
@@ -106,7 +130,8 @@ does not count fuel.
 
 <!-- check: run -->
 ```erlang
-ok = wasm_tools:unload(Env), ok = wasm_tools:unload(Http), ok = wasm_tools:unload(Spin).
+ok = wasm_tools:unload(Env), ok = wasm_tools:unload(Http), ok = wasm_tools:unload(Cfg),
+ok = wasm_tools:unload(Spin).
 ```
 
 ## What in-process execution gives you

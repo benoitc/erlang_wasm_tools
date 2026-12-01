@@ -15,7 +15,8 @@ started but the `wasm_tools` application.
          complex_types/1, interface_exports/1, name_conflict/1,
          not_callable/1, unknown_tool/1, unload/1, owner_exit_unloads/1,
          owner_option/1, value_moves_between_processes/1, digest/1,
-         too_large/1, bad_sources/1, missing_import/1, host_interface/1,
+         too_large/1, bad_sources/1, missing_import/1, config_capability/1,
+         host_interface/1,
          wasi_imports_link/1, describe_and_list/1, schemas/1, check/1,
          capabilities_and_limits/1, start_await_cancel/1, observers/1,
          observer_failure_is_logged_once/1, isolation/1, load_rate_is_overloaded/1,
@@ -32,7 +33,8 @@ groups() ->
      {load, [],
       [load_and_call, unload, owner_exit_unloads, owner_option,
        value_moves_between_processes, digest, too_large, bad_sources,
-       missing_import, host_interface, wasi_imports_link, load_rate_is_overloaded]},
+       missing_import, config_capability, host_interface, wasi_imports_link,
+       load_rate_is_overloaded]},
      {call, [],
       [complex_types, interface_exports, name_conflict, not_callable, unknown_tool,
        describe_and_list, schemas, check, capabilities_and_limits, authorize,
@@ -76,7 +78,10 @@ inspect_imports(_) ->
     ?assertEqual([wasi], lists:usort([P || #{provider := P} <- Http])),
     {ok, #{imports := [Kv]}} = wasm_tools:inspect(fixture("custom_host")),
     #{interface := <<"example:app/kv">>, funcs := [<<"get">>, <<"put">>],
-      provider := application} = Kv.
+      provider := application} = Kv,
+    {ok, #{imports := [Cfg]}} = wasm_tools:inspect(fixture("erlang_wasm/configget")),
+    #{interface := <<"wasi:config/store@0.2.0-rc.1">>, funcs := [<<"get">>],
+      provider := config} = Cfg.
 
 inspect_refuses_what_is_not_a_component(_) ->
     {error, #{class := invalid, kind := not_a_component}} =
@@ -169,6 +174,19 @@ missing_import(_) ->
               ctx := #{missing := [{<<"example:app/kv">>, <<"get">>},
                                    {<<"example:app/kv">>, <<"put">>}]}}} =
         wasm_tools_test:load(fixture("custom_host")).
+
+%% `configget' reads two keys from wasi:config/store, and answers 1 for a value,
+%% 0 for none. Without the capability there is no such import to link to; with
+%% it, a key left out reads as absent.
+config_capability(_) ->
+    {error, #{class := link, kind := missing_import, ctx := #{missing := Missing}}} =
+        wasm_tools_test:load(fixture("erlang_wasm/configget")),
+    ?assertEqual([<<"get">>], [F || {<<"wasi:config/store", _/binary>>, F} <- Missing]),
+    {ok, Cfg} = wasm_tools_test:load(fixture("erlang_wasm/configget"),
+                                     #{capabilities => #{config => #{<<"hello">> => <<"world">>}}}),
+    {ok, 1} = wasm_tools:call(Cfg, <<"present">>, #{}),
+    {ok, 0} = wasm_tools:call(Cfg, <<"missing">>, #{}),
+    ok = wasm_tools:unload(Cfg).
 
 host_interface(_) ->
     Kv = fun(<<"get">>, [K], #{context := #{tenant := T}}) -> {some, <<T/binary, ":", K/binary>>};
