@@ -4,8 +4,8 @@ Every example in `examples/` runs as written.
 
 The Erlang examples are compiled with the test profile and each `run/0` is
 called from the root of the repository. The Elixir example is a Mix project:
-`mix test` runs in it when `mix` is on the path, and the case is skipped
-otherwise.
+when `mix` is on the path, `mix deps.get` then `mix test` run in it, so a fresh
+checkout needs the network the first time; the case is skipped without `mix`.
 """.
 
 -include_lib("common_test/include/ct.hrl").
@@ -43,15 +43,21 @@ elixir(_) ->
             {skip, "mix is not installed"};
         Mix ->
             Dir = filename:join([root(), "examples", "elixir"]),
-            Port = open_port({spawn_executable, Mix},
-                             [{args, ["test"]}, {cd, Dir}, exit_status, stderr_to_stdout,
-                              binary, {env, [{"MIX_ENV", "test"}]}]),
-            {Status, Output} = collect(Port, <<>>),
-            ct:log("~s", [Output]),
-            case Status of
-                0 -> ok;
-                _ -> ct:fail({mix_test, Status})
-            end
+            %% A fresh checkout has none of the dependencies, and `mix test'
+            %% does not fetch them.
+            ok = mix(Mix, Dir, ["deps.get"], mix_deps_get),
+            ok = mix(Mix, Dir, ["test"], mix_test)
+    end.
+
+mix(Mix, Dir, Args, Step) ->
+    Port = open_port({spawn_executable, Mix},
+                     [{args, Args}, {cd, Dir}, exit_status, stderr_to_stdout,
+                      binary, {env, [{"MIX_ENV", "test"}]}]),
+    {Status, Output} = collect(Port, <<>>),
+    ct:log("mix ~s~n~s", [lists:join(" ", Args), Output]),
+    case Status of
+        0 -> ok;
+        _ -> ct:fail({Step, Status})
     end.
 
 collect(Port, Acc) ->

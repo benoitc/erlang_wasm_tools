@@ -12,7 +12,8 @@ the checks every change passes, and the rules a review holds you to. Read
   `wasm32-unknown-unknown` targets, and the `wasm-tools` CLI; for the one in
   Go, TinyGo 0.44.0 and Go.
 - Optional: `wasmtime` (the interop suite) and `mix` (the Elixir example). Their
-  suites skip without them.
+  suites skip without them. The Elixir example runs `mix deps.get` before its
+  tests, so it needs the network the first time.
 
 ## Run the checks
 
