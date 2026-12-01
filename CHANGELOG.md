@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.0
+
+wasm_tools now runs on erlang_wasm 0.17, which lets it run components built
+with Go and components that read their settings through wasi:config. A project
+that stays on erlang_wasm 0.16 stays on wasm_tools 0.1.1.
+
+- **Components built with Go now work.** A component built by TinyGo, or with
+  Go's own toolchain, failed on every call, because the runtime never ran the
+  set-up Go needs before its first call. With erlang_wasm 0.17 it does, and such
+  a component answers as it does in wasmtime. With TinyGo, building without its
+  goroutine scheduler makes a call take under a millisecond instead of about
+  ten.
+- **New: configuration values for a component.** A component that reads its
+  settings through wasi:config, as several of Wassette's examples do, could not
+  load. A new capability, `config`, gives it the keys and values it may read.
+  Without it, such a component is still refused when you load it.
+- **New: refused HTTP requests are counted.** A registry's counters now
+  include the HTTP requests its components made that their capabilities
+  refused. Before, only an observer heard of them.
+- **Toolchain costs measured again on erlang_wasm 0.17**, with Go, TinyGo and
+  two of Wassette's examples added. The costs already listed did not move.
+- **The README's warning reads as a warning on HexDocs** instead of starting
+  with a literal marker.
+
+Requires Erlang/OTP 29 and erlang_wasm 0.17.
+
 ## 0.1.1
 
 wasm_tools now runs on erlang_wasm 0.16, so an application on erlang_wasm 0.16

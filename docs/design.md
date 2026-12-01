@@ -22,7 +22,7 @@ Decisions taken by the maintainer:
 - Observability: an `observer` callback plus per-registry counters. No new dependency.
 - erlang_wasm changes land first (released in 0.15.0). wasm_tools 0.1.0 needs
   0.15.1, which fixes the component linker for components that embed an
-  interpreter; 0.1.1 needs 0.16 (`~> 0.16.0`). The next release needs 0.17
+  interpreter; 0.1.1 needs 0.16 (`~> 0.16.0`); 0.2.0 needs 0.17
   (`~> 0.17.0`): it runs a reactor's `_initialize`, which TinyGo and Go
   components need, and serves `wasi:config/store` for the `config` capability.
 
@@ -389,8 +389,8 @@ barrel_mcp, released as 4.9.0 before the MCP phase:
   the package requires erlang_wasm alone. `wasm_tools_mcp` makes only remote
   calls (no include, no behaviour), so it compiles without barrel_mcp; xref and
   dialyzer see it through the test profile.
-- Users: rebar3 `{wasm_tools, "~> 0.1", {pkg, erlang_wasm_tools}}`, plus `barrel_mcp`
-  for MCP; mix `{:wasm_tools, "~> 0.1", hex: :erlang_wasm_tools}`.
+- Users: rebar3 `{wasm_tools, "~> 0.2.0", {pkg, erlang_wasm_tools}}`, plus `barrel_mcp`
+  for MCP; mix `{:wasm_tools, "~> 0.2.0", hex: :erlang_wasm_tools}`.
 - OTP 29 or later (erlang_wasm's minimum). License Apache-2.0, like erlang_wasm.
 
 ## 12. Project structure

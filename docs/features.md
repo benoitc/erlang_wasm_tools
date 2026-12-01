@@ -82,7 +82,7 @@ export traps until that has run. Before 0.17.0, erlang_wasm did not run it,
 so every call of such a component failed. Before 0.15.1, it took minutes to
 link a component that embeds an interpreter: on 0.15.0 the Python calculator
 never finished its first call and the JavaScript one took about 19 s per call.
-wasm_tools 0.1.1 requires erlang_wasm 0.16; the next release requires 0.17.
+wasm_tools 0.2.0 requires erlang_wasm 0.17; 0.1.1 requires 0.16.
 
 Same answers whichever toolchain built the component: `go_matches_rust` in
 `wasm_tools_SUITE` calls every export of `data_transform` built by TinyGo

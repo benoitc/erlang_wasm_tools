@@ -2,7 +2,7 @@ defmodule WasmToolsExample.MixProject do
   use Mix.Project
 
   # wasm_tools from this repository. In your project, depend on the Hex package:
-  #   {:wasm_tools, "~> 0.1", hex: :erlang_wasm_tools}
+  #   {:wasm_tools, "~> 0.2.0", hex: :erlang_wasm_tools}
   def project do
     [
       app: :wasm_tools_example,
