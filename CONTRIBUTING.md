@@ -12,7 +12,9 @@ the checks every change passes, and the rules a review holds you to. Read
   `wasm32-unknown-unknown` targets, and the `wasm-tools` CLI; for the one in
   Go, TinyGo 0.44.0 and Go.
 - Optional: `wasmtime` (the interop suite) and `mix` (the Elixir example). Their
-  suites skip without them.
+  suites skip without them; CI installs both, so they run there. The Elixir
+  example runs `mix deps.get` before its tests, so it needs the network the
+  first time.
 
 ## Run the checks
 
@@ -41,6 +43,12 @@ The benchmarks are not among the checks:
 ```sh
 rebar3 ct --suite=test/wasm_tools_bench_SUITE --group=bench
 ```
+
+To take figures for the docs, follow `bench/README.md`: one measurement at a
+time on a quiet machine, the suite three times for the spread, and the raw
+output of each run kept in `bench/results/<date>-<machine>/`. The scripts behind
+the heap floor tables and the toolchain rows, which no suite runs, are in
+`bench/scripts/`.
 
 ## Rebuild the test components
 
@@ -71,8 +79,8 @@ says from where.
 - A page that describes what you changed is updated in the same change. The
   Erlang in it is checked by `wasm_tools_docs_SUITE`: mark a block that must run
   with `<!-- check: run -->`.
-- A claim about speed or memory comes with numbers from the bench suite, in
-  [Benchmarks](docs/benchmarks.md).
+- A claim about speed or memory comes with numbers taken as `bench/README.md`
+  says, in [Benchmarks](docs/benchmarks.md) or [Features](docs/features.md).
 
 ## Commits and pull requests
 

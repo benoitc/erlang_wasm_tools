@@ -8,12 +8,34 @@ on:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    env:
+      # The version the interop suite is documented against (docs/features.md).
+      WASMTIME: "50.0.1"
     steps:
       - uses: actions/checkout@v4
+      # Elixir runs the Elixir example (wasm_tools_examples_SUITE).
       - uses: erlef/setup-beam@v1
         with:
           otp-version: "29"
           rebar3-version: "3.28"
+          elixir-version: "1.20"
+      # wasmtime runs wasm_tools_interop_SUITE; the release is kept between runs.
+      - id: wasmtime-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.wasmtime
+          key: wasmtime-${{ env.WASMTIME }}-x86_64-linux
+      - if: steps.wasmtime-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.wasmtime
+          curl -sSfL "https://github.com/bytecodealliance/wasmtime/releases/download/v${WASMTIME}/wasmtime-v${WASMTIME}-x86_64-linux.tar.xz" \
+            | tar -xJ -C ~/.wasmtime --strip-components=1
+      - run: echo "$HOME/.wasmtime" >> "$GITHUB_PATH"
+      # The Elixir example's Hex packages; its build is redone each time.
+      - uses: actions/cache@v6
+        with:
+          path: examples/elixir/deps
+          key: mix-deps-${{ hashFiles('examples/elixir/mix.lock') }}
       - run: rebar3 compile
       - run: rebar3 xref
       # barrel_mcp, an optional application, exists only in the test profile.

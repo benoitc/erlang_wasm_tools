@@ -263,8 +263,10 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   `env` values given explicitly, never the node's; `network`, an erlang_wasm grant passed
   through for wasi:sockets; `http`, a host-name allow-list (exact or `*.` suffix) on its
   own grant (E4), so wasi:sockets and guest DNS stay closed, with loopback, private,
-  link-local and metadata addresses refused unless granted by address. Clocks and random
-  are always on in erlang_wasm; the security guide says so.
+  link-local and metadata addresses refused unless granted by address; `config`, the
+  values `wasi:config/store` answers, given explicitly (added for 0.2.0, on
+  erlang_wasm 0.17). Clocks and random are always on in erlang_wasm; the security guide
+  says so.
 - Without `network`, wasi:sockets is still linked, under a grant that refuses everything
   (no address, no lookup, no socket created). Found while checking toolchains:
   componentize-py links sockets in every component, so refusing to link them would make
@@ -319,7 +321,8 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   `fun telemetry:execute/3` works as is; the guide shows a short `instrument` adapter.
   An exception in the observer is caught and logged once.
 - `wasm_tools:stats(Registry)` from an OTP `counters` array: `active`, `calls`, `ok`,
-  errors by class, `timeouts`, `cancelled`, `rejected`.
+  errors by class, `timeouts`, `cancelled`, `rejected`, and `http_denied`, the HTTP
+  requests the capabilities refused (added for 0.2.0).
 
 ## 10. Required changes upstream
 
@@ -356,8 +359,8 @@ erlang_wasm, released as 0.15.0:
   response (`connection: close`), which kills a caller that does not trap exits, at
   any point of the call. wasm_tools is not blocked (its runner traps exits), but every
   other erlang_wasm caller is exposed.
-- Later: a `wasi:config/store` host (two Wassette examples import it); per-call fuel and
-  host-call usage for observability.
+- Later: per-call fuel and host-call usage for observability. The `wasi:config/store`
+  host once listed here came in erlang_wasm 0.17.0, and serves the `config` capability.
 
 barrel_mcp, released as 4.9.0 before the MCP phase:
 - **B1** an `owner` option on `reg_tool`: the registry monitors the owner, drops its
@@ -418,9 +421,10 @@ How 0.1.0 was planned and built, in phases, is in
 [the proposal as written](history/2026-11-29-proposal.md). Left for later, not 0.1: snapshots for
 components with heavy initialisation; stateful tools on `wasm_actor`; scripts and core
 modules with an explicit descriptor interface (same schema and codec); async and stream
-exports; a bounded call queue; a JSON manifest; `wasi:config`; OCI and remote loaders; a
+exports; a bounded call queue; a JSON manifest; OCI and remote loaders; a
 progress host interface; management tools over MCP with a registry ceiling (off by
-default, behind a scope); the compiled tier.
+default, behind a scope); the compiled tier. Snapshots no longer wait on the runtime:
+erlang_wasm 0.17.0 captures a component and keeps its image across a restart.
 
 ## 14. Testing strategy
 

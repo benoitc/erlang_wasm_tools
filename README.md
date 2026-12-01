@@ -22,11 +22,11 @@
   values. wasm_tools reads their names and types from the component, and refuses
   a value that does not fit before the component runs.
 - **Reusability**: a component is a standard WebAssembly component, with nothing
-  specific to Erlang or MCP in it. You build it in Rust, Python or JavaScript,
-  and the same file runs here and in wasmtime.
+  specific to Erlang or MCP in it. You build it in Rust, Go, Python or
+  JavaScript, and the same file runs here and in wasmtime.
 - **Security**: each call runs in a fresh instance, in a process of its own,
   with a deadline and limits on work, memory and heap. A component reaches only
-  the directories, variables and hosts you grant it.
+  the directories, variables, configuration values and hosts you grant it.
 - **MCP when you want it**: the same tools can be exposed to AI agents through
   [barrel_mcp], with no MCP code in the component.
 

@@ -52,7 +52,7 @@ it, as `authorize/2` does, and give helpers that modules share `-doc false`.
 | `wasm_tools_json_SUITE`, `wasm_tools_json_prop_SUITE` | the JSON mapping, by example and by property |
 | `wasm_tools_mcp_SUITE` | MCP, through barrel_mcp's server and client |
 | `wasm_tools_docs_SUITE` | every Erlang block of these pages |
-| `wasm_tools_examples_SUITE` | every example in `examples/` runs as written; the Elixir one through `mix test`, skipped without `mix` |
+| `wasm_tools_examples_SUITE` | every example in `examples/` runs as written; the Elixir one through `mix deps.get` and `mix test`, skipped without `mix` |
 | `wasm_tools_interop_SUITE` | the same calls in wasmtime, answers compared; skipped without `wasmtime` |
 | `wasm_tools_bench_SUITE` | measurements, in a `bench` group not run by default |
 
@@ -66,6 +66,11 @@ WIT: `scripts/build-fixtures.sh` builds the Rust ones, and
 `examples/erlang/` (the calculator, data transform, HTTP client, custom host and
 MCP server; each module says how to run it) and `examples/elixir/` (a Mix
 project).
+
+The figures of [Benchmarks](benchmarks.md) and the toolchain rows of
+[Features](features.md) come from `bench/`: its `README.md` says how they were
+taken, `bench/scripts/` holds the measurements no suite runs, and
+`bench/results/` the raw output of each run, one folder per date and machine.
 
 ## Processes
 
@@ -103,7 +108,7 @@ barrel_mcp's cancel.
 
 | change | start in | prove it in |
 | --- | --- | --- |
-| a capability | `wasi_opts` in `wasm_tools_policy` | `wasm_tools_policy_SUITE`, with a real component |
+| a capability | `wasi_opts` in `wasm_tools_policy`; for one that serves an interface, `provider` in `wasm_tools_component` too, so that `inspect/1` names it | `wasm_tools_policy_SUITE`, with a real component, and `wasm_tools_SUITE` for `inspect/1` |
 | a limit | `limits_of` and `clamp` in `wasm_tools_policy` | `wasm_tools_policy_SUITE`, `wasm_tools_call_SUITE` |
 | how a call ends | `watch` in `wasm_tools_call` | `wasm_tools_call_SUITE` |
 | an error class | `normalize` in `wasm_tools_call`, `invalid` in `wasm_tools_component` | the suite that produces it |
