@@ -319,7 +319,8 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   `fun telemetry:execute/3` works as is; the guide shows a short `instrument` adapter.
   An exception in the observer is caught and logged once.
 - `wasm_tools:stats(Registry)` from an OTP `counters` array: `active`, `calls`, `ok`,
-  errors by class, `timeouts`, `cancelled`, `rejected`.
+  errors by class, `timeouts`, `cancelled`, `rejected`, and `http_denied`, the HTTP
+  requests the capabilities refused (added for 0.2.0).
 
 ## 10. Required changes upstream
 

@@ -147,8 +147,9 @@ remove(Registry, Names, Opts) ->
     wasm_tools_registry:remove(Registry, Names, Opts).
 
 -doc """
-A registry's counters: `active`, `tools`, `calls`, `ok`, `rejected`, and
-`errors` by class.
+A registry's counters: `active`, `tools`, `calls`, `ok`, `rejected`,
+`http_denied` (HTTP requests its components made that their capabilities
+refused), and `errors` by class.
 """.
 -spec stats(registry()) -> map().
 stats(Registry) ->

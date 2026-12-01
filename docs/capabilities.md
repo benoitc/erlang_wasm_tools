@@ -58,7 +58,8 @@ Denied.
 
 The guest sees a refused request as `HTTP-request-denied`, an error value it can
 handle; the call itself succeeds. Your observer sees it as
-`[wasm_tools, http, denied]`, with the host and port the component asked for
+`[wasm_tools, http, denied]`, with the host and port the component asked for,
+and a registry counts it in `stats/1` as `http_denied`
 ([Observability](observability.md)).
 
 To see what a grant decides without running the component, ask

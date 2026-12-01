@@ -83,7 +83,8 @@ maps:with([calls, ok, tools], wasm_tools:stats(Reg)).
 ```
 
 `stats/1` also has `active`, the calls whose process still runs, `rejected`
-(calls refused past `max_concurrency`) and `errors`, a count per error class. A
+(calls refused past `max_concurrency`), `http_denied` (HTTP requests the
+components' capabilities refused) and `errors`, a count per error class. A
 call is counted in `calls` and `ok` before its answer reaches you, but it leaves
 `active` a moment after: its watchdog gives its slot back once the runner has
 exited.

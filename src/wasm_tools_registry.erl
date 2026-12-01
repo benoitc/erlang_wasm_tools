@@ -34,7 +34,8 @@ single component, call it directly (`wasm_tools:call/3`).
 - When the registry stops, every call it started is stopped, and the holders
   it kept are released.
 - `stats/1` reads counters kept with OTP `counters`: `active`, `calls`, `ok`,
-  `errors` by class, `rejected`.
+  `errors` by class, `rejected`, and `http_denied`, the HTTP requests its
+  components made that their capabilities refused.
 """.
 
 -behaviour(gen_server).
@@ -54,7 +55,10 @@ single component, call it directly (`wasm_tools:call/3`).
 -define(CALLS, 1).
 -define(OK, 2).
 -define(REJECTED, 3).
+-define(HTTP_DENIED, 4).
+%% The error classes take the slots after those four, in this order.
 -define(CLASSES, [argument, trap, exhaustion, timeout, cancelled, invalid, link]).
+-define(FIRST_CLASS, 5).
 
 %%% ------------------------------------------------------------------ api ---
 
@@ -129,7 +133,7 @@ mcp_unregister(Registry, Names) ->
 
 init(Opts) ->
     process_flag(trap_exit, true),
-    Counters = counters:new(3 + length(?CLASSES), [write_concurrency]),
+    Counters = counters:new(?FIRST_CLASS - 1 + length(?CLASSES), [write_concurrency]),
     {ok, #{tools => #{}, holders => #{}, slots => #{},
            max => maps:get(max_concurrency, Opts, infinity),
            user_observer => maps:get(observer, Opts, undefined),
@@ -324,10 +328,14 @@ count(C, [wasm_tools, call, start], _Meta) ->
 count(C, [wasm_tools, call, _], #{class := ok}) ->
     counters:add(C, ?OK, 1);
 count(C, [wasm_tools, call, _], #{class := Class}) ->
-    case index(Class, ?CLASSES, 4) of
+    case index(Class, ?CLASSES, ?FIRST_CLASS) of
         undefined -> ok;
         I -> counters:add(C, I, 1)
     end;
+%% Sent from the call's own process while it runs, so it is counted before the
+%% call's answer reaches its caller.
+count(C, [wasm_tools, http, denied], _Meta) ->
+    counters:add(C, ?HTTP_DENIED, 1);
 count(_C, _Event, _Meta) ->
     ok.
 
@@ -339,9 +347,9 @@ stats_of(#{counters := C, slots := Slots, tools := Tools}) ->
     #{active => map_size(Slots), tools => map_size(Tools),
       calls => counters:get(C, ?CALLS), ok => counters:get(C, ?OK),
       rejected => counters:get(C, ?REJECTED),
-      errors => maps:from_list([{Class, counters:get(C, I)}
-                                || {I, Class} <- lists:zip(lists:seq(4, 3 + length(?CLASSES)),
-                                                           ?CLASSES)])}.
+      http_denied => counters:get(C, ?HTTP_DENIED),
+      errors => maps:from_list([{Class, counters:get(C, index(Class, ?CLASSES, ?FIRST_CLASS))}
+                                || Class <- ?CLASSES])}.
 
 unknown_tool(Name) ->
     #{class => link, kind => unknown_tool, msg => <<"the registry has no such tool">>,

@@ -58,6 +58,7 @@ receive {event, [wasm_tools, http, denied], _, #{host := Host, port := Port}} ->
   and each one is reported.
 - With a `network` grant and no `http`, that grant decides wasi:http requests on
   its own, and a request it refuses sends no event.
+- A registry counts each refused request in `stats/1`, as `http_denied`.
 - The path, the headers and the body of the request are never in the metadata.
 
 ## Send to telemetry
@@ -95,8 +96,9 @@ maps:with([calls, ok, rejected], wasm_tools:stats(Reg)).
 %% => #{calls := 1, ok := 1, rejected := 0}
 ```
 
-`stats/1` also has `tools`, `errors`, a count per error class, and `active`, the
-calls whose process still runs. A call is in `calls` and `ok` before its answer
+`stats/1` also has `tools`, `errors`, a count per error class, `http_denied`,
+the HTTP requests the capabilities refused, and `active`, the calls whose
+process still runs. A call is in `calls` and `ok` before its answer
 reaches you, and leaves `active` a moment after, when its watchdog gives its slot
 back. The counters are OTP `counters`: reading them costs nothing to the calls.
 

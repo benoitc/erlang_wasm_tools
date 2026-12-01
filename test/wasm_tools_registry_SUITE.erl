@@ -16,13 +16,15 @@ runner to the test and waits for `{release, Value}`.
          remove/1, remove_lets_calls_finish/1, remove_with_kill/1,
          max_concurrency/1, refused_calls_release_their_slot/1,
          caller_death_releases_its_slot/1, stop_stops_calls/1, stats/1,
+         stats_count_refused_http/1,
          supervised/1, named_registry/1, observer/1]).
 
 all() ->
     [add_and_call, names_and_namespace, conflicts, selection, independent_registries,
      registry_keeps_its_component, remove, remove_lets_calls_finish, remove_with_kill,
      max_concurrency, refused_calls_release_their_slot, caller_death_releases_its_slot,
-     stop_stops_calls, stats, supervised, named_registry, observer].
+     stop_stops_calls, stats, stats_count_refused_http, supervised, named_registry,
+     observer].
 
 init_per_suite(Config) ->
     {ok, _} = application:ensure_all_started(wasm_tools),
@@ -211,8 +213,20 @@ stats(_) ->
     {error, _} = wasm_tools:call(Reg, <<"spin">>, #{<<"n">> => 1000000}),
     {error, _} = wasm_tools:call(Reg, <<"boom">>, #{}),
     wait_idle(Reg),
-    #{active := 0, tools := 5, calls := 3, ok := 1, rejected := 0,
+    #{active := 0, tools := 5, calls := 3, ok := 1, rejected := 0, http_denied := 0,
       errors := #{exhaustion := 1, trap := 1, timeout := 0}} = wasm_tools:stats(Reg),
+    stop(Reg).
+
+%% A request the component's capabilities refuse is counted when it is made,
+%% from the call's own process: before the answer, and whether or not the
+%% component then fails. Here it handles the refusal, so the call is `ok'.
+stats_count_refused_http(_) ->
+    {ok, Reg} = wasm_tools:start_link(#{}),
+    {ok, _} = wasm_tools:add(Reg, load("http_client", #{}), #{}),
+    Fetch = #{<<"url">> => <<"http://127.0.0.1:9/">>},
+    {ok, {error, _}} = wasm_tools:call(Reg, <<"fetch">>, Fetch),
+    {ok, {error, _}} = wasm_tools:call(Reg, <<"fetch">>, Fetch),
+    #{calls := 2, ok := 2, http_denied := 2} = wasm_tools:stats(Reg),
     stop(Reg).
 
 supervised(_) ->
