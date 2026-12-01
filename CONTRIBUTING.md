@@ -9,7 +9,8 @@ the checks every change passes, and the rules a review holds you to. Read
 
 - Erlang/OTP 29 or later and rebar3.
 - To rebuild the test components: Rust with the `wasm32-wasip2` and
-  `wasm32-unknown-unknown` targets, and the `wasm-tools` CLI.
+  `wasm32-unknown-unknown` targets, and the `wasm-tools` CLI; for the one in
+  Go, TinyGo 0.44.0 and Go.
 - Optional: `wasmtime` (the interop suite) and `mix` (the Elixir example). Their
   suites skip without them.
 
@@ -43,14 +44,17 @@ rebar3 ct --suite=test/wasm_tools_bench_SUITE --group=bench
 
 ## Rebuild the test components
 
-The components in `test/fixtures/component/` are committed, with their Rust
+The components in `test/fixtures/component/` are committed, with their
 sources and WIT. After changing a source or a WIT file:
 
 ```sh
 scripts/build-fixtures.sh
 ```
 
-and commit the sources and the rebuilt `.component.wasm` together. The ones in
+and commit the sources and the rebuilt `.component.wasm` together.
+`data_transform_go`, the same world in Go, is built by
+`scripts/build-tinygo-fixture.sh` instead; it fetches wit-bindgen-go and the
+module its bindings import the first time. The ones in
 `test/fixtures/component/erlang_wasm/` are copied from erlang_wasm; their README
 says from where.
 

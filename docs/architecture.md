@@ -60,8 +60,9 @@ it, as `authorize/2` does, and give helpers that modules share `-doc false`.
 components are, a load that retries while the node refuses it for its load
 rate, and a one-response HTTP server.
 
-The test components are in `test/fixtures/component/`, with their Rust sources
-and WIT; `scripts/build-fixtures.sh` builds them. Whole programs are in
+The test components are in `test/fixtures/component/`, with their sources and
+WIT: `scripts/build-fixtures.sh` builds the Rust ones, and
+`scripts/build-tinygo-fixture.sh` the one in Go. Whole programs are in
 `examples/erlang/` (the calculator, data transform, HTTP client, custom host and
 MCP server; each module says how to run it) and `examples/elixir/` (a Mix
 project).

@@ -12,7 +12,7 @@ started but the `wasm_tools` application.
 -export([all/0, groups/0, init_per_suite/1, end_per_suite/1]).
 -export([inspect_without_running/1, inspect_names/1, inspect_imports/1,
          inspect_refuses_what_is_not_a_component/1, load_and_call/1,
-         complex_types/1, interface_exports/1, name_conflict/1,
+         complex_types/1, go_matches_rust/1, interface_exports/1, name_conflict/1,
          not_callable/1, unknown_tool/1, unload/1, owner_exit_unloads/1,
          owner_option/1, value_moves_between_processes/1, digest/1,
          too_large/1, bad_sources/1, missing_import/1, config_capability/1,
@@ -36,7 +36,8 @@ groups() ->
        missing_import, config_capability, host_interface, wasi_imports_link,
        load_rate_is_overloaded]},
      {call, [],
-      [complex_types, interface_exports, name_conflict, not_callable, unknown_tool,
+      [complex_types, go_matches_rust, interface_exports, name_conflict, not_callable,
+       unknown_tool,
        describe_and_list, schemas, check, capabilities_and_limits, authorize,
        start_await_cancel, observers, observer_failure_is_logged_once, isolation]}].
 
@@ -233,6 +234,51 @@ complex_types(_) ->
                                              <<"extra">> => [<<"read">>]}),
     {ok, 18446744073709551615} = wasm_tools:call(Data, <<"reinterpret">>, #{<<"v">> => -1}),
     ok = wasm_tools:unload(Data).
+
+%% The same world built by TinyGo, with bindings from wit-bindgen-go, answers
+%% every export as the Rust build does: strings, records, variants, enums,
+%% flags, options, results, lists, tuples, chars and 64-bit integers cross the
+%% boundary the same way whichever toolchain laid them out. The one value that
+%% differs is the languages': Go's empty sum is 0.0, Rust's -0.0.
+go_matches_rust(_) ->
+    {ok, Go} = wasm_tools_test:load(fixture("data_transform_go")),
+    {ok, Rust} = wasm_tools_test:load(fixture("data_transform")),
+    P = fun(Name, Age, Email, Tags) ->
+                #{<<"name">> => Name, <<"age">> => Age, <<"email">> => Email,
+                  <<"tags">> => Tags}
+        end,
+    Cases =
+        [{<<"normalize">>, #{<<"p">> => P(<<"  Ada ">>, 36, {some, <<" ADA@Example.org ">>},
+                                         [<<" B">>, <<"a">>, <<"b">>, <<>>])}},
+         {<<"normalize">>, #{<<"p">> => P(<<"   ">>, 1, none, [])}},
+         {<<"normalize">>, #{<<"p">> => P(<<"Old">>, 200, none, [])}},
+         {<<"normalize">>, #{<<"p">> => P(<<"Bob">>, 3, {some, <<"NoAt">>}, [])}},
+         {<<"area">>, #{<<"s">> => {<<"circle">>, 2.0}, <<"u">> => <<"metric">>}},
+         {<<"area">>, #{<<"s">> => {<<"rect">>, {3.0, 4.0}}, <<"u">> => <<"imperial">>}},
+         {<<"area">>, #{<<"s">> => {<<"point">>, undefined}, <<"u">> => <<"metric">>}},
+         {<<"summarize">>, #{<<"values">> => [1.5, -2.0, 3.0]}},
+         {<<"checksum">>, #{<<"data">> => <<"hello">>}},
+         {<<"grant">>, #{<<"current">> => [<<"read">>],
+                         <<"extra">> => [<<"write">>, <<"exec">>]}},
+         {<<"split">>, #{<<"input">> => <<"a,b,,c">>, <<"sep">> => $,}},
+         {<<"split">>, #{<<"input">> => <<"h", 16#C3, 16#A9, "llo w", 16#C3, 16#B6, "rld">>,
+                         <<"sep">> => $\s}},
+         {<<"reinterpret">>, #{<<"v">> => -1}},
+         {<<"swap">>, #{<<"t">> => {7, <<"x">>, true}}}],
+    lists:foreach(
+      fun({F, Args}) ->
+              {ok, _} = Answer = wasm_tools:call(Rust, F, Args),
+              ?assertEqual({F, Answer}, {F, wasm_tools:call(Go, F, Args)})
+      end, Cases),
+    Empty = #{<<"count">> => 0, <<"min">> => none, <<"max">> => none},
+    {ok, #{<<"sum">> := -0.0} = R} =
+        wasm_tools:call(Rust, <<"summarize">>, #{<<"values">> => []}),
+    {ok, #{<<"sum">> := +0.0} = G} =
+        wasm_tools:call(Go, <<"summarize">>, #{<<"values">> => []}),
+    ?assertEqual(Empty, maps:remove(<<"sum">>, R)),
+    ?assertEqual(Empty, maps:remove(<<"sum">>, G)),
+    ok = wasm_tools:unload(Go),
+    ok = wasm_tools:unload(Rust).
 
 interface_exports(_) ->
     {ok, Multi} = wasm_tools_test:load(fixture("multi_iface")),

@@ -53,29 +53,41 @@ the test suites.
 
 ## Toolchains checked
 
-Each was checked on 2026-11-30 by building the calculator WIT
-(`test/fixtures/component/calculator/wit/calculator.wit`) or by running the
+Each was checked on 2026-12-01 by building the calculator WIT
+(`test/fixtures/component/calculator/wit/calculator.wit`; for TinyGo, with
+`include wasi:cli/imports@0.2.0`, which its runtime needs) or by running the
 component as published, then inspecting, loading and calling it with
-wasm_tools on erlang_wasm 0.15.1 and on 0.16.0, under the default limits. The
-times were measured twice on 0.16.0, on the machine of [Benchmarks](benchmarks.md),
-for one caller; "the next ten" are the ten calls after the first, and a range
-covers both runs. A value in parentheses is the previous measurement (an Apple
-M4 Pro, erlang_wasm 0.15.1), given where the new one moved past the spread
-between runs; the raw output is in `bench/results/2026-11-30-mini01/`.
+wasm_tools on erlang_wasm 0.17.0, under the default limits. The times were
+measured twice, on the machine of [Benchmarks](benchmarks.md), for one caller;
+"the next ten" are the ten calls after the first, and a range covers both
+runs. None of the rows checked before moved past the spread between runs since
+erlang_wasm 0.16.0 (`bench/results/2026-11-30-mini01/`). The raw output is in
+`bench/results/2026-12-01-mini01/`, and the probes in `bench/scripts/`.
 
 | toolchain | result |
 | --- | --- |
-| Rust, `cargo build --target wasm32-wasip2`, wit-bindgen 0.62 | works; a call of the calculator takes 0.20 ms, median of 200 (0.25 ms) |
-| Rust, `wasm32-unknown-unknown` and `wasm-tools component new` (wasm-tools 1.256.0) | works; a call of `multi_iface`'s `math_add` takes 0.26 ms, median of 200 (0.31 ms) |
-| JavaScript, jco 1.42.0 with componentize-js 0.24.0 | works: the 12.0 MB component loads in 1.9 to 2.0 s (3.5 s); its first call takes 42 to 48 ms (63 ms), the next ten 19 to 23 ms (25 to 34 ms) |
-| Python, componentize-py 0.25.1 | works: the 18.3 MB component loads in 1.1 to 1.2 s (1.5 s); its first call takes 102 ms (136 ms), the next ten 79 to 87 ms (100 to 104 ms) |
-| Wassette's `fetch-rs`, as published (18.1 MB debug build) | works unchanged with an `http` grant: it fetches and converts HTML in 78 to 83 ms the first time (116 ms) and 36 to 38 ms after (49 to 60 ms); a host not granted is refused in 8 ms (10 ms) |
-| Wassette's `get-weather-js`, `github-js` | do not load: they import `wasi:config/store`, which erlang_wasm does not provide (checked on 0.15.0; neither 0.15.1 nor 0.16.0 adds such a host) |
+| Rust, `cargo build --target wasm32-wasip2`, wit-bindgen 0.62 | works; a call of the calculator takes 0.20 to 0.21 ms, median of 200 |
+| Rust, `wasm32-unknown-unknown` and `wasm-tools component new` (wasm-tools 1.256.0) | works; a call of `multi_iface`'s `math_add` takes 0.26 to 0.27 ms, median of 200 |
+| JavaScript, jco 1.42.0 with componentize-js 0.24.0 | works: the 12.0 MB component loads in 1.9 to 2.2 s; its first call takes 43 to 49 ms, the next ten 19 to 24 ms |
+| Python, componentize-py 0.25.1 | works: the 18.3 MB component loads in 1.1 to 1.3 s; its first call takes 101 to 110 ms, the next ten 79 to 87 ms |
+| Go, TinyGo 0.44.0 (`-target=wasip2`) with wit-bindgen-go 0.7.0 | works: the 134 KB component loads in 8 to 9 ms; its first call takes 14 to 16 ms, the next ten 9 to 11 ms, most of it TinyGo's goroutine scheduler, which runs on every call |
+| Go, TinyGo 0.44.0 with `-scheduler=none` | works: the 101 KB component loads in 6 to 8 ms; its first call takes 8 to 11 ms, the next ten under 1 ms each. Build this way unless your component starts goroutines |
+| Go 1.27.3, `GOOS=wasip1 -buildmode=c-shared`, made a component with wasmtime 48.0.1's preview 1 reactor adapter | works: the 1.9 MB component, Go's whole runtime, loads in 185 to 186 ms; its first call takes 69 to 79 ms, the next ten 40 to 60 ms, as every call starts Go's runtime |
+| Wassette's `fetch-rs`, as published (18.1 MB debug build) | works unchanged with an `http` grant: it fetches and converts HTML in 78 to 83 ms the first time and 37 to 42 ms after; a host not granted is refused in 9 ms |
+| Wassette's `get-weather-js`, as published (11.6 MB) | does not load without `config`. Given the key it reads, `OPENWEATHER_API_KEY`, it loads in 1.7 s, and a call reads the key and reaches its request, which is refused without an `http` grant: 63 to 67 ms the first time, 48 to 52 ms after. Its weather API was not called |
+| Wassette's `github-js`, as published (13.3 MB) | the same with `GITHUB_TOKEN`: it loads in 1.9 to 2.0 s, and `get-repository` reaches its request in 85 ms the first time, 93 to 98 ms after. GitHub's API was not called |
 
-Before 0.15.1, erlang_wasm took minutes to link a component that embeds an
-interpreter: on 0.15.0 the Python calculator never finished its first call and
-the JavaScript one took about 19 s per call. wasm_tools 0.1.1 requires
-erlang_wasm 0.16.
+The TinyGo and Go components set up their runtime in `_initialize`, and every
+export traps until that has run. Before 0.17.0, erlang_wasm did not run it,
+so every call of such a component failed. Before 0.15.1, it took minutes to
+link a component that embeds an interpreter: on 0.15.0 the Python calculator
+never finished its first call and the JavaScript one took about 19 s per call.
+wasm_tools 0.1.1 requires erlang_wasm 0.16; the next release requires 0.17.
+
+Same answers whichever toolchain built the component: `go_matches_rust` in
+`wasm_tools_SUITE` calls every export of `data_transform` built by TinyGo
+(bindings from wit-bindgen-go, `-scheduler=none`) and by Rust, and expects the
+same values but one, the languages' own: Go's empty sum is 0.0, Rust's -0.0.
 
 Same answers as another runtime: `wasm_tools_interop_SUITE` calls the test
 components in wasmtime 50.0.1 (`wasmtime run --invoke`) and compares, integers

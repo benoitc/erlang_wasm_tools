@@ -16,5 +16,10 @@ for i in 1 2; do
   quiet; ./measure.sh tc_js$i zsh -lc "$E -run probe_tc run ../probes/calculator-js.component.wasm"
   quiet; ./measure.sh tc_rust$i zsh -lc "$E -s probe_rust run"
   quiet; ./measure.sh tc_fetch$i zsh -lc "$E -run probe_fetch3 run ../probes/fetch_rs.wasm"
+  quiet; ./measure.sh tc_tinygo$i zsh -lc "$E -run probe_tc run ../probes/calculator-tinygo.component.wasm"
+  quiet; ./measure.sh tc_tinygo_nosched$i zsh -lc "$E -run probe_tc run ../probes/calculator-tinygo-nosched.component.wasm"
+  quiet; ./measure.sh tc_go$i zsh -lc "$E -run probe_tc run ../probes/calculator-go.component.wasm"
+  quiet; ./measure.sh tc_weather$i zsh -lc "$E -run probe_config run ../probes/get-weather-js.wasm OPENWEATHER_API_KEY get-weather city Paris"
+  quiet; ./measure.sh tc_github$i zsh -lc "$E -run probe_config run ../probes/github-js.wasm GITHUB_TOKEN get-repository owner octocat repo hello-world"
 done
 echo done
