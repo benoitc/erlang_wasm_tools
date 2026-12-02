@@ -22,13 +22,14 @@ network.
          a_component_that_cannot_come_back/1, grants_apply_to_the_next_call/1,
          a_running_call_keeps_its_policy/1, grants_race_calls/1, http_grant/1,
          ceiling/1, a_revoke_that_breaks_an_import/1, reset/1, uninstall/1,
-         fetcher/1, provision/1, bad_changes/1]).
+         fetcher/1, provision/1, provision_waits_for_the_load_rate/1, bad_changes/1]).
 
 all() ->
     [install_and_call, ids, replace, store_brings_them_back,
      a_component_that_cannot_come_back, grants_apply_to_the_next_call,
      a_running_call_keeps_its_policy, grants_race_calls, http_grant, ceiling,
-     a_revoke_that_breaks_an_import, reset, uninstall, fetcher, provision, bad_changes].
+     a_revoke_that_breaks_an_import, reset, uninstall, fetcher, provision,
+     provision_waits_for_the_load_rate, bad_changes].
 
 init_per_suite(Config) ->
     {ok, _} = application:ensure_all_started(wasm_tools),
@@ -334,6 +335,18 @@ provision(_) ->
     {ok, 3} = wasm_tools:call(Reg, <<"calculator_add">>, #{<<"a">> => 1, <<"b">> => 2}),
     stop(Reg).
 
+%% With the node's load window used up, a provisioned entry waits for the
+%% next second instead of failing. Fail-first: both entries failed with
+%% `load_rate_exceeded'.
+provision_waits_for_the_load_rate(_) ->
+    {ok, Reg} = wasm_tools:start_link(#{}),
+    ok = exhaust_load_rate(80),
+    {ok, #{installed := [<<"calculator">>, <<"env">>], failed := []}} =
+        provision(Reg, [#{source => {file, wasm_tools_test:fixture("calculator")}},
+                        #{source => {file, wasm_tools_test:fixture("erlang_wasm/wasienv")},
+                          id => <<"env">>}], #{}),
+    stop(Reg).
+
 bad_changes(_) ->
     {ok, Reg} = wasm_tools:start_link(#{}),
     {ok, _} = install(Reg, {file, wasm_tools_test:fixture("erlang_wasm/wasienv")},
@@ -363,10 +376,21 @@ install(Reg, Source, Opts, Tries) ->
             Result
     end.
 
+%% No pause before it: provisioning waits out the node's load rate itself,
+%% which the installs before it in this suite use up.
 provision(Reg, Entries, Opts) ->
-    timer:sleep(200),
     wasm_tools:provision(Reg, Entries, Opts).
 
+
+%% Load until the node refuses for its load rate, as wasm_tools_SUITE's
+%% `load_rate_is_overloaded' does.
+exhaust_load_rate(0) ->
+    ct:fail(load_rate_never_reached);
+exhaust_load_rate(N) ->
+    case wasm_tools:load({file, wasm_tools_test:fixture("calculator")}) of
+        {ok, C} -> ok = wasm_tools:unload(C), exhaust_load_rate(N - 1);
+        {error, #{kind := load_rate_exceeded}} -> ok
+    end.
 
 mode(Path) ->
     {ok, #file_info{mode = Mode}} = file:read_file_info(Path),
