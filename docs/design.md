@@ -25,6 +25,11 @@ Decisions taken by the maintainer:
   interpreter; 0.1.1 needs 0.16 (`~> 0.16.0`); 0.2.0 needs 0.17
   (`~> 0.17.0`): it runs a reactor's `_initialize`, which TinyGo and Go
   components need, and serves `wasi:config/store` for the `config` capability.
+- What a Wassette-like host needs goes in the library (2026-12-02): installed
+  components, a store, grants while loaded, a ceiling, provisioning. The server
+  around it (transports, an OCI client, Wassette's YAML files, a CLI) goes into
+  hornbeam, which already serves MCP and A2A over livery; wasm_tools keeps no
+  network or YAML dependency. Section 13 says how.
 
 ## 1. Starting point
 
@@ -425,6 +430,24 @@ exports; a bounded call queue; a JSON manifest; OCI and remote loaders; a
 progress host interface; management tools over MCP with a registry ceiling (off by
 default, behind a scope); the compiled tier. Snapshots no longer wait on the runtime:
 erlang_wasm 0.17.0 captures a component and keeps its image across a restart.
+
+What a host needs came next, for 0.3 (`docs/install.md`):
+
+- **Installed components.** An install has an id that prefixes its tools, so two
+  components never collide, where Wassette only finds a duplicate name when it is
+  called. The slow half (getting the bytes, loading) runs in the caller; the
+  registry only checks, stores and adds, so a download never holds it up.
+- **A store behaviour.** A directory by default; hornbeam can keep components in its
+  own spaces. The meta is plain terms, and the files are readable by the node's user
+  only, as granted values can be secrets.
+- **Grants while loaded.** A grant builds a new policy and swaps it into the
+  component's tools in one registry call, on the same holder: nothing is decoded or
+  compiled again, the next call has it, and a running call keeps its own. Wassette
+  applies grants the same way, from the next call.
+- **A ceiling.** Optional for the Erlang API, which is trusted; required by the MCP
+  management tools to come. A key it leaves out allows nothing of that kind.
+- **A fetcher behaviour.** The library makes no network request; a host gives one for
+  URLs and OCI references. A publisher's policy is recorded and never applied.
 
 ## 14. Testing strategy
 

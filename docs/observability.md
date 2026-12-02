@@ -29,6 +29,10 @@ receive {event, [wasm_tools, call, stop], #{duration := D}, #{class := ok}} -> D
 | `[wasm_tools, call, stop]` | the function returned, a value or an error value | `duration` | `tool`, `export`, `registry`, `class`, `kind` |
 | `[wasm_tools, call, exception]` | the call was stopped: deadline, cancel, heap limit, caller or registry gone | `duration` | `tool`, `export`, `registry`, `class`, `kind` |
 | `[wasm_tools, http, denied]` | the capabilities refused a wasi:http request of the call | `system_time` | `tool`, `export`, `registry`, `scheme`, `host`, `port`, and `address` when an address was refused |
+| `[wasm_tools, component, install]` | an install ends | `system_time` | `registry`, `id`, `class`, `kind` |
+| `[wasm_tools, component, uninstall]` | a component was uninstalled | `system_time` | `registry`, `id`, `class` |
+| `[wasm_tools, component, restore]` | a registry brought a stored component back, or could not | `system_time` | `registry`, `id`, `class`, `kind` |
+| `[wasm_tools, policy, changed]` | a grant, a revoke or a reset took effect | `system_time` | `registry`, `id`, `change` (`grant`, `revoke` or `reset`) |
 
 - `duration` is in native time units (`erlang:convert_time_unit/3`).
 - `class` is `ok` for a value, or the error class.

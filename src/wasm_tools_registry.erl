@@ -43,13 +43,16 @@ single component, call it directly (`wasm_tools:call/3`).
 -export([start_link/1, child_spec/1, stop/1]).
 -export([add/3, remove/2, remove/3, list/1, describe/2, checkout/2, stats/1]).
 -export([mcp_register/3, mcp_unregister/2]).
+-export([config/1, install/6, uninstall/2, components/1, component/2, change/3]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
 
 -export_type([registry/0, opts/0]).
 
 -type registry() :: pid() | atom().
 -type opts() :: #{name => atom(), max_concurrency => pos_integer() | infinity,
-                  observer => wasm_tools_call:observer()}.
+                  observer => wasm_tools_call:observer(),
+                  store => {module(), term()}, fetch => module(),
+                  ceiling => wasm_tools_grant:ceiling(), strict => boolean()}.
 
 %% Counter indices.
 -define(CALLS, 1).
@@ -118,6 +121,39 @@ stats(Registry) ->
     gen_server:call(Registry, stats).
 
 -doc false.
+%% What `wasm_tools_install' needs before it loads: the fetcher and the ceiling.
+-spec config(registry()) -> #{fetch := module() | undefined}.
+config(Registry) ->
+    gen_server:call(Registry, config).
+
+-doc false.
+%% Commit an install that `wasm_tools_install' loaded: store it, then add its
+%% tools under its id.
+-spec install(registry(), binary(), wasm_tools_component:component(), binary(), map(),
+              boolean()) -> {ok, map()} | {error, map()}.
+install(Registry, Id, Component, Bytes, Meta, Replace) ->
+    gen_server:call(Registry, {install, Id, Component, Bytes, Meta, Replace}, infinity).
+
+-spec uninstall(registry(), binary()) -> ok | {error, map()}.
+uninstall(Registry, Id) ->
+    gen_server:call(Registry, {uninstall, Id}, infinity).
+
+-spec components(registry()) -> {ok, [map()]}.
+components(Registry) ->
+    gen_server:call(Registry, components).
+
+-spec component(registry(), binary()) -> {ok, map()} | {error, map()}.
+component(Registry, Id) ->
+    gen_server:call(Registry, {component, Id}).
+
+-doc false.
+%% A grant, a revoke or a reset of an installed component.
+-spec change(registry(), binary(), {grant, term()} | {revoke, term()} | reset) ->
+          {ok, map()} | {error, map()}.
+change(Registry, Id, Change) ->
+    gen_server:call(Registry, {change, Id, Change}, infinity).
+
+-doc false.
 %% Register tools with barrel_mcp from inside the registry, so it owns them.
 -spec mcp_register(registry(), all | [binary()], atom() | binary() | undefined) ->
           {ok, wasm_tools_mcp:exposed()} | {error, map()}.
@@ -134,14 +170,18 @@ mcp_unregister(Registry, Names) ->
 init(Opts) ->
     process_flag(trap_exit, true),
     Counters = counters:new(?FIRST_CLASS - 1 + length(?CLASSES), [write_concurrency]),
-    {ok, #{tools => #{}, holders => #{}, slots => #{},
-           max => maps:get(max_concurrency, Opts, infinity),
-           user_observer => maps:get(observer, Opts, undefined),
-           counters => Counters, mcp => #{}}}.
+    State = #{tools => #{}, holders => #{}, slots => #{},
+              max => maps:get(max_concurrency, Opts, infinity),
+              user_observer => maps:get(observer, Opts, undefined),
+              counters => Counters, mcp => #{}, comps => #{},
+              store => maps:get(store, Opts, undefined),
+              fetch => maps:get(fetch, Opts, undefined),
+              ceiling => maps:get(ceiling, Opts, undefined)},
+    restore(State, maps:get(strict, Opts, false)).
 
 handle_call({add, Component, Opts}, _From, State) ->
     case add_tools(Component, Opts, State) of
-        {ok, Names, State1} -> {reply, {ok, Names}, State1};
+        {ok, Names, _Key, State1} -> {reply, {ok, Names}, State1};
         {error, _} = E -> {reply, E, State}
     end;
 handle_call({remove, Names, Opts}, _From, State) ->
@@ -181,6 +221,47 @@ handle_call({mcp_register, Which, Scope}, _From, #{tools := Tools, mcp := Mcp} =
     end;
 handle_call({mcp_unregister, Names}, _From, State) ->
     {reply, ok, mcp_drop(Names, State)};
+handle_call(config, _From, #{fetch := Fetch} = State) ->
+    {reply, #{fetch => Fetch}, State};
+handle_call({install, Id, Component, Bytes, Meta, Replace}, _From, State) ->
+    case install_component(Id, Component, Bytes, Meta, Replace, State) of
+        {ok, Names, State1} ->
+            event(State1, [wasm_tools, component, install], Id, #{class => ok}),
+            {reply, {ok, #{id => Id, tools => Names}}, State1};
+        {error, #{class := Class, kind := Kind}} = E ->
+            event(State, [wasm_tools, component, install], Id, #{class => Class, kind => Kind}),
+            {reply, E, State}
+    end;
+handle_call({uninstall, Id}, _From, #{comps := Comps} = State) ->
+    case maps:find(Id, Comps) of
+        {ok, #{names := Names}} ->
+            case store_call(State, delete, [Id]) of
+                ok ->
+                    State1 = remove_tools(Names, #{}, State),
+                    event(State1, [wasm_tools, component, uninstall], Id, #{class => ok}),
+                    {reply, ok, State1#{comps := maps:remove(Id, Comps)}};
+                {error, _} = E ->
+                    {reply, E, State}
+            end;
+        error ->
+            {reply, {error, unknown_component(Id)}, State}
+    end;
+handle_call(components, _From, #{comps := Comps} = State) ->
+    {reply, {ok, [info(C) || {_, C} <- lists:keysort(1, maps:to_list(Comps))]}, State};
+handle_call({component, Id}, _From, #{comps := Comps} = State) ->
+    case maps:find(Id, Comps) of
+        {ok, C} -> {reply, {ok, info(C)}, State};
+        error -> {reply, {error, unknown_component(Id)}, State}
+    end;
+handle_call({change, Id, Change}, _From, State) ->
+    case change_policy(Id, Change, State) of
+        {ok, Policy, State1} ->
+            event(State1, [wasm_tools, policy, changed], Id,
+                  #{change => case Change of reset -> reset; {Kind, _} -> Kind end}),
+            {reply, {ok, Policy}, State1};
+        {error, _} = E ->
+            {reply, E, State}
+    end;
 handle_call(_Other, _From, State) ->
     {reply, {error, unknown_call}, State}.
 
@@ -225,7 +306,7 @@ add_tools(Component, Opts, #{tools := Tools, holders := Holders} = State) ->
                                            component => Held}}
                                      || {N, Def} <- Named]),
                             Names = [N || {N, _} <- Named],
-                            {ok, Names,
+                            {ok, Names, Key,
                              State#{tools := maps:merge(Tools, New),
                                     holders := Holders#{Key => #{component => Held,
                                                                  names => Names}}}};
@@ -240,6 +321,184 @@ add_tools(Component, Opts, #{tools := Tools, holders := Holders} = State) ->
         {error, _} = E ->
             E
     end.
+
+%%% ------------------------------------------------- installed components ---
+
+%% The components in the store, loaded and added again at start. One that
+%% fails is reported to the observer and left out, unless `strict'.
+restore(#{store := undefined} = State, _Strict) ->
+    {ok, State};
+restore(State, Strict) ->
+    case store_call(State, list, []) of
+        {ok, Ids} -> restore(Ids, State, Strict);
+        {error, E} -> {stop, E}
+    end.
+
+restore([], State, _Strict) ->
+    {ok, State};
+restore([Id | Rest], State, Strict) ->
+    case restore_one(Id, State) of
+        {ok, State1} ->
+            event(State1, [wasm_tools, component, restore], Id, #{class => ok}),
+            restore(Rest, State1, Strict);
+        {error, #{class := Class, kind := Kind} = E} ->
+            event(State, [wasm_tools, component, restore], Id, #{class => Class, kind => Kind}),
+            case Strict of
+                true -> {stop, {restore_failed, Id, E}};
+                false -> restore(Rest, State, Strict)
+            end
+    end.
+
+restore_one(Id, #{ceiling := Ceiling} = State) ->
+    maybe
+        {ok, #{meta := Meta, bytes := Bytes}} ?= store_call(State, get, [Id]),
+        #{capabilities := Caps, limits := Limits, exports := Exports} = Meta,
+        %% A ceiling lowered since the install applies to what comes back.
+        ok ?= wasm_tools_grant:within(Caps, Limits, Ceiling),
+        {ok, C} ?= load_retrying(Bytes, #{capabilities => Caps, limits => Limits,
+                                          meta => maps:get(meta, Meta, #{}),
+                                          sha256 => maps:get(digest, Meta)}, 50),
+        Added = add_tools(C, #{namespace => Id, exports => Exports}, State),
+        ok = wasm_tools_component:unload(C),
+        {ok, Names, Key, State1} ?= Added,
+        {ok, State1#{comps := (maps:get(comps, State1))#{Id => comp(Id, Meta, Names, Key)}}}
+    end.
+
+%% erlang_wasm loads at most so many modules a second on a node: a registry
+%% restoring many components waits for the window rather than drop one.
+load_retrying(Bytes, Opts, Tries) ->
+    case wasm_tools_component:load({binary, Bytes}, Opts) of
+        {error, #{class := overloaded, kind := load_rate_exceeded}} when Tries > 1 ->
+            timer:sleep(100),
+            load_retrying(Bytes, Opts, Tries - 1);
+        Result ->
+            Result
+    end.
+
+install_component(Id, Component, Bytes, Meta, Replace,
+                  #{comps := Comps, tools := Tools, ceiling := Ceiling} = State) ->
+    #{capabilities := Caps, limits := Limits, exports := Exports} = Meta,
+    Old = case maps:find(Id, Comps) of
+              {ok, #{names := Ns}} -> Ns;
+              error -> undefined
+          end,
+    maybe
+        ok ?= wasm_tools_grant:within(Caps, Limits, Ceiling),
+        ok ?= replaceable(Id, Old, Replace),
+        {ok, Named} ?= wasm_tools_component:select(Component, Exports, Id),
+        ok ?= has_tools(Id, Named),
+        ok ?= names_free([N || {N, _} <- Named], Tools, case Old of undefined -> []; _ -> Old end),
+        ok ?= store_call(State, put, [Id, #{meta => Meta, bytes => Bytes}]),
+        State1 = case Old of
+                     undefined -> State;
+                     _ -> remove_tools(Old, #{}, State)
+                 end,
+        case add_tools(Component, #{namespace => Id, exports => Exports}, State1) of
+            {ok, Names, Key, State2} ->
+                {ok, Names, State2#{comps := (maps:get(comps, State2))#{
+                                                 Id => comp(Id, Meta, Names, Key)}}};
+            {error, _} = E when Old =:= undefined ->
+                _ = store_call(State, delete, [Id]),
+                E;
+            {error, _} = E ->
+                E
+        end
+    end.
+
+replaceable(_Id, undefined, _Replace) -> ok;
+replaceable(_Id, _Old, true) -> ok;
+replaceable(Id, _Old, _Replace) ->
+    {error, #{class => invalid, kind => name_conflict,
+              msg => <<"a component with that id is installed; replace => true replaces it">>,
+              ctx => #{id => Id}}}.
+
+has_tools(_Id, [_ | _]) -> ok;
+has_tools(Id, []) ->
+    {error, #{class => invalid, kind => no_tools,
+              msg => <<"the component has no export that can be a tool">>,
+              ctx => #{id => Id}}}.
+
+%% The names an install gives, against the tools already here, but for those
+%% of the component it replaces.
+names_free(Names, Tools, Replaced) ->
+    case [N || N <- Names, maps:is_key(N, Tools), not lists:member(N, Replaced)] of
+        [] -> ok;
+        Taken -> {error, #{class => invalid, kind => name_conflict,
+                           msg => <<"a tool of that name is already in the registry">>,
+                           ctx => #{names => Taken}}}
+    end.
+
+%% A grant, a revoke or a reset: the new capabilities and limits, checked
+%% against the ceiling, made a policy on the same holder, stored, then swapped
+%% into every tool of the component at once. A call already running keeps the
+%% component it checked out.
+change_policy(Id, Change, #{comps := Comps, holders := Holders, tools := Tools,
+                            ceiling := Ceiling} = State) ->
+    case maps:find(Id, Comps) of
+        {ok, #{meta := Meta, names := Names, holder := Key} = Comp} ->
+            #{capabilities := Caps0, limits := Limits0} = Meta,
+            #{Key := #{component := Held} = Holder} = Holders,
+            maybe
+                {ok, {Caps, Limits}} ?= changed(Change, {Caps0, Limits0}),
+                ok ?= wasm_tools_grant:within(Caps, Limits, Ceiling),
+                {ok, New} ?= wasm_tools_component:with_policy(Held, Caps, Limits),
+                Meta1 = Meta#{capabilities := Caps, limits := Limits},
+                ok ?= store_call(State, put, [Id, #{meta => Meta1}]),
+                Tools1 = maps:map(fun(N, T) ->
+                                          case lists:member(N, Names) of
+                                              true -> T#{component := New};
+                                              false -> T
+                                          end
+                                  end, Tools),
+                {ok, #{capabilities => Caps, limits => Limits},
+                 State#{tools := Tools1, holders := Holders#{Key := Holder#{component := New}},
+                        comps := Comps#{Id := Comp#{meta := Meta1}}}}
+            end;
+        error ->
+            {error, unknown_component(Id)}
+    end.
+
+changed(reset, _Policy) -> {ok, {#{}, untrusted}};
+changed({grant, Grant}, Policy) -> wasm_tools_grant:grant(Grant, Policy);
+changed({revoke, What}, Policy) -> wasm_tools_grant:revoke(What, Policy);
+changed(Other, _Policy) ->
+    {error, #{class => invalid, kind => bad_grant, msg => <<"not a change">>,
+              ctx => #{got => Other}}}.
+
+comp(Id, Meta, Names, Key) ->
+    #{id => Id, meta => Meta, names => Names, holder => Key}.
+
+info(#{id := Id, meta := Meta, names := Names}) ->
+    (maps:with([source, digest, size, installed_at, capabilities, limits, exports,
+                publisher_policy], Meta))#{id => Id, tools => Names}.
+
+%% A store callback, its failure made an error value. Without a store, the
+%% registry keeps components for its own life only.
+store_call(#{store := undefined}, list, []) ->
+    {ok, []};
+store_call(#{store := undefined}, _Fun, _Args) ->
+    ok;
+store_call(#{store := {Mod, Opts}}, Fun, Args) ->
+    try erlang:apply(Mod, Fun, Args ++ [Opts]) of
+        ok -> ok;
+        {ok, _} = Ok -> Ok;
+        {error, Reason} -> {error, store_failed(Fun, Reason)};
+        Other -> {error, store_failed(Fun, {bad_return, Other})}
+    catch
+        Class:Reason -> {error, store_failed(Fun, {Class, Reason})}
+    end.
+
+store_failed(Fun, Reason) ->
+    #{class => store, kind => store_failed, msg => <<"the store failed">>,
+      ctx => #{call => Fun, reason => Reason}}.
+
+event(#{user_observer := Observer}, Event, Id, Meta) ->
+    wasm_tools_call:observe(Observer, Event, #{system_time => erlang:system_time()},
+                            Meta#{registry => self(), id => Id}).
+
+unknown_component(Id) ->
+    #{class => link, kind => unknown_component,
+      msg => <<"the registry has no such component">>, ctx => #{id => Id}}.
 
 %%% --------------------------------------------------------------- remove ---
 

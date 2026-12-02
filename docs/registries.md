@@ -33,6 +33,9 @@ There is no global registry: each one has its own tools, counters and bound.
 
 ## Add components
 
+To install components that come back after a restart and whose grants you
+change while they run, see [Install components](install.md).
+
 <!-- check: run -->
 ```erlang
 Fixture = fun(N) -> {file, "test/fixtures/component/" ++ N ++ ".component.wasm"} end,

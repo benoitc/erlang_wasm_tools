@@ -35,7 +35,8 @@ stream, a future or an error context.
 
 -include_lib("kernel/include/file.hrl").
 
--export([inspect/1, load/2, unload/1, rehold/2, base_name/1, select/3, is_component/1,
+-export([inspect/1, load/2, unload/1, rehold/2, with_policy/3, base_name/1, select/3,
+         is_component/1,
          from_holder/1,
          holder/1, digest/1,
          defs/1, def/2,
@@ -188,6 +189,31 @@ rehold(#{holder := Holder, prepared := Prepared} = C, Owner) ->
             end;
         false ->
             {error, err(link, unloaded, <<"the component was unloaded">>, #{})}
+    end.
+
+-doc """
+The same component, on the same holder, under the policy that `Capabilities`
+and `Limits` make: what a grant or a revoke swaps in. Nothing is decoded or
+compiled again; the imports are checked against the new policy, so a revoke
+that takes away what the component imports is refused with `missing_import`.
+""".
+-spec with_policy(component(), map(), wasm_tools_policy:limits()) ->
+          {ok, component()} | {error, error()}.
+with_policy(#{holder := Holder, imports := Imports, host := Host} = C, Caps, Limits) ->
+    case wasm_tools_policy:new(Caps, Limits) of
+        {ok, Policy} ->
+            case missing_imports(Imports, Policy, Host) of
+                [] ->
+                    New = C#{policy := Policy},
+                    Holder ! {component, New},
+                    {ok, New};
+                Missing ->
+                    {error, err(link, missing_import,
+                                <<"the component imports what the new policy no longer "
+                                  "provides">>, #{missing => Missing})}
+            end;
+        {error, _} = E ->
+            E
     end.
 
 -doc """
@@ -453,6 +479,8 @@ holder(Prepared, Owner, Loader) ->
 hold(OwnerRef, C) ->
     receive
         {get, From, Ref} -> From ! {Ref, C}, hold(OwnerRef, C);
+        %% The same component under a new policy (`with_policy/3').
+        {component, New} -> hold(OwnerRef, New);
         {stop, _From} -> ok;
         {'DOWN', OwnerRef, process, _, _} -> ok;
         _ -> hold(OwnerRef, C)

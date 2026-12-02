@@ -149,6 +149,7 @@ resources that live across calls, streams, or control over instantiation.
 | build a component | [Write your first component] |
 | call one component | [Call a component](docs/call-a-component.md) |
 | manage many, in your supervision tree | [Registries](docs/registries.md) |
+| install components that survive a restart, and change their grants while they run | [Install components](docs/install.md) |
 | decide what a component may reach | [Capabilities and security](docs/capabilities.md) |
 | give it functions of your application | [Host interfaces](docs/host-interfaces.md) |
 | know who owns what, and what stops when | [Lifecycle](docs/lifecycle.md) |
@@ -165,19 +166,21 @@ The published documentation is on [HexDocs][Documentation].
 
 ## Supported API
 
-You call four modules. Their documented functions, types and callbacks are the
-supported API:
+You call these modules. Their documented functions, types and callbacks are
+the supported API:
 
 | module | use it to |
 | --- | --- |
-| `wasm_tools` | inspect, load and call components, manage registries, get schemas, check arguments, and ask what an `http` grant decides (`authorize/2`) |
+| `wasm_tools` | inspect, load and call components, manage registries, install components and change their grants, get schemas, check arguments, and ask what an `http` grant decides (`authorize/2`) |
 | `wasm_tools_host` | implement a host interface (the behaviour) |
 | `wasm_tools_json` | get JSON Schemas, and convert JSON to native values and back |
 | `wasm_tools_mcp` | expose tools to MCP clients (`register/2`, `unregister/1`) |
+| `wasm_tools_store`, `wasm_tools_store_dir` | keep installed components somewhere of your own (the behaviour), or in a directory |
+| `wasm_tools_fetch` | install from a URL or an OCI registry with a fetcher of your own (the behaviour) |
 
-`wasm_tools_component`, `wasm_tools_call`, `wasm_tools_policy` and
-`wasm_tools_registry` are internal, and so is any function without
-documentation. Their pages explain options the API takes, such as the
+`wasm_tools_component`, `wasm_tools_call`, `wasm_tools_policy`,
+`wasm_tools_registry`, `wasm_tools_install` and `wasm_tools_grant` are
+internal, and so is any function without documentation. Their pages explain options the API takes, such as the
 capabilities and limits in `wasm_tools_policy`, but do not call them: they can
 change in any release.
 

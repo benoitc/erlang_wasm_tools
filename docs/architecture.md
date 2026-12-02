@@ -32,7 +32,11 @@ Canonical ABI, WASI and limits stay there; a gap there is fixed there.
 | `wasm_tools_policy` | capabilities and limits, checked at load, turned into erlang_wasm's options at each call; the `http` host rules |
 | `wasm_tools_host` | host interfaces: checking handlers, wrapping them with the component's own import types |
 | `wasm_tools_call` | one call: argument check, the watchdog and the runner, deadline, cancel, observer events, error classes |
-| `wasm_tools_registry` | a registry: names, holders, checkout and admission, counters, MCP ownership |
+| `wasm_tools_registry` | a registry: names, holders, checkout and admission, counters, MCP ownership; installed components, their store, and grants swapped in |
+| `wasm_tools_install` | an install in the caller's process: the bytes (a file, a binary, or the fetcher), the id, the load; provisioning |
+| `wasm_tools_grant` | grants, revokes and the ceiling, on capabilities as you write them |
+| `wasm_tools_store`, `wasm_tools_store_dir` | where installed components are kept (the behaviour), and a directory that keeps them |
+| `wasm_tools_fetch` | the behaviour of a fetcher for URLs and OCI references |
 | `wasm_tools_json` | JSON Schema, and JSON to native values and back |
 | `wasm_tools_mcp` | the barrel_mcp adapter: registration, the handler, result mapping |
 
@@ -49,6 +53,7 @@ it, as `authorize/2` does, and give helpers that modules share `-doc false`.
 | `wasm_tools_policy_SUITE` | capabilities and limits, enforced on real components |
 | `wasm_tools_host_SUITE` | host interfaces |
 | `wasm_tools_registry_SUITE` | registries |
+| `wasm_tools_install_SUITE` | installed components: ids, the store, grants and revokes, the ceiling, a fetcher, provisioning |
 | `wasm_tools_json_SUITE`, `wasm_tools_json_prop_SUITE` | the JSON mapping, by example and by property |
 | `wasm_tools_mcp_SUITE` | MCP, through barrel_mcp's server and client |
 | `wasm_tools_docs_SUITE` | every Erlang block of these pages |
@@ -108,7 +113,8 @@ barrel_mcp's cancel.
 
 | change | start in | prove it in |
 | --- | --- | --- |
-| a capability | `wasi_opts` in `wasm_tools_policy`; for one that serves an interface, `provider` in `wasm_tools_component` too, so that `inspect/1` names it | `wasm_tools_policy_SUITE`, with a real component, and `wasm_tools_SUITE` for `inspect/1` |
+| a capability | `wasi_opts` in `wasm_tools_policy`; for one that serves an interface, `provider` in `wasm_tools_component` too, so that `inspect/1` names it; and its grant, revoke and ceiling in `wasm_tools_grant` | `wasm_tools_policy_SUITE`, with a real component, `wasm_tools_SUITE` for `inspect/1`, `wasm_tools_install_SUITE` for grants |
+| what an install keeps, or where | `meta` in `wasm_tools_install`, `restore` in `wasm_tools_registry`, a `wasm_tools_store` module | `wasm_tools_install_SUITE` |
 | a limit | `limits_of` and `clamp` in `wasm_tools_policy` | `wasm_tools_policy_SUITE`, `wasm_tools_call_SUITE` |
 | how a call ends | `watch` in `wasm_tools_call` | `wasm_tools_call_SUITE` |
 | an error class | `normalize` in `wasm_tools_call`, `invalid` in `wasm_tools_component` | the suite that produces it |
