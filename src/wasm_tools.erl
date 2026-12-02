@@ -31,10 +31,12 @@ streams, or control over instantiation.
   `list<u8>` a binary, a char an integer.
 - Errors are maps `#{class, kind, msg, ctx}`. `class` is one of `invalid`,
   `link`, `argument`, `trap`, `exhaustion`, `timeout`, `cancelled`,
-  `overloaded`.
+  `overloaded`, and `store` for a registry's store.
 
-This module is the one you call. With `wasm_tools_host`, `wasm_tools_json`
-and `wasm_tools_mcp` it is the supported API; the other modules are internal.
+This module is the one you call. With `wasm_tools_host`, `wasm_tools_json`,
+`wasm_tools_mcp`, the store and fetcher behaviours (`wasm_tools_store`,
+`wasm_tools_fetch`) and `wasm_tools_store_dir` it is the supported API; the
+other modules are internal.
 The design is in `docs/design.md`.
 """.
 
@@ -43,6 +45,8 @@ The design is in `docs/design.md`.
 -export([call/3, call/4, start_call/4, await/2, cancel/1]).
 -export([describe/2, list/1, schema/2, check/3]).
 -export([authorize/2]).
+-export([install/3, uninstall/2, components/1, component/2, grant/3, revoke/3, reset/2,
+         policy/2, provision/3]).
 
 -export_type([component/0, registry/0, target/0, error/0, http_request/0]).
 
@@ -108,7 +112,11 @@ unload(Component) ->
 
 -doc """
 Start a registry, linked to the caller. Options: `name` (registered locally),
-`max_concurrency` (calls at once, `infinity` by default), `observer`. See
+`max_concurrency` (calls at once, `infinity` by default), `observer`; and for
+installed components, `store` (`{Module, Opts}`, `wasm_tools_store`), whose
+components come back when the registry starts, `strict` (a component that does
+not come back stops the start), `fetch` (a `wasm_tools_fetch` module) and
+`ceiling` (the most a grant may give, `wasm_tools_grant`). See
 `wasm_tools_registry`.
 """.
 -spec start_link(wasm_tools_registry:opts()) -> {ok, pid()} | {error, term()}.
@@ -154,6 +162,88 @@ refused), and `errors` by class.
 -spec stats(registry()) -> map().
 stats(Registry) ->
     wasm_tools_registry:stats(Registry).
+
+%%% -------------------------------------------------- installed components ---
+
+-doc """
+Install a component into a registry: its exports become tools named
+`Id_tool`, and with a store it comes back when the registry starts again.
+
+`Source` is `{file, Path}`, `{binary, Bytes}`, or `{url, URL}` and
+`{oci, Reference}` through the registry's fetcher. Options: `id` (made from
+the source when left out), `capabilities`, `limits` and `meta` as for
+`load/2`, `exports` as for `add/3`, `sha256`, `max_bytes`, `replace` and
+`fetch_opts`. Capabilities beyond the registry's ceiling are refused with
+`kind := beyond_ceiling`; an id already installed, without `replace => true`,
+with `kind := name_conflict`.
+""".
+-spec install(registry(), wasm_tools_component:source() | wasm_tools_fetch:source(), map()) ->
+          {ok, #{id := binary(), tools := [binary()]}} | {error, error()}.
+install(Registry, Source, Opts) ->
+    wasm_tools_install:install(Registry, Source, Opts).
+
+-doc "Uninstall a component: its tools go, and so does its entry in the store.".
+-spec uninstall(registry(), binary()) -> ok | {error, error()}.
+uninstall(Registry, Id) ->
+    wasm_tools_registry:uninstall(Registry, Id).
+
+-doc """
+The installed components, each as `#{id, tools, source, digest, size,
+installed_at, capabilities, limits, exports}`.
+""".
+-spec components(registry()) -> {ok, [map()]}.
+components(Registry) ->
+    wasm_tools_registry:components(Registry).
+
+-doc "One installed component, as `components/1` gives it.".
+-spec component(registry(), binary()) -> {ok, map()} | {error, error()}.
+component(Registry, Id) ->
+    wasm_tools_registry:component(Registry, Id).
+
+-doc """
+Grant an installed component something more: a mount, a variable, a
+configuration value, a host, a network grant or limits
+(`wasm_tools_grant`). The next call has it; a call already running keeps what
+it started with. Answers the component's capabilities and limits after the
+grant. Beyond the ceiling is `kind := beyond_ceiling`.
+""".
+-spec grant(registry(), binary(), wasm_tools_grant:grant() | term()) ->
+          {ok, map()} | {error, error()}.
+grant(Registry, Id, Grant) ->
+    wasm_tools_registry:change(Registry, Id, {grant, Grant}).
+
+-doc """
+Take something back from an installed component, from its next call on. A
+revoke that leaves the component without an import it needs is refused with
+`kind := missing_import`.
+""".
+-spec revoke(registry(), binary(), wasm_tools_grant:revoke() | term()) ->
+          {ok, map()} | {error, error()}.
+revoke(Registry, Id, What) ->
+    wasm_tools_registry:change(Registry, Id, {revoke, What}).
+
+-doc "Take everything back: no capability, and the `untrusted` limits.".
+-spec reset(registry(), binary()) -> {ok, map()} | {error, error()}.
+reset(Registry, Id) ->
+    wasm_tools_registry:change(Registry, Id, reset).
+
+-doc "An installed component's capabilities and limits.".
+-spec policy(registry(), binary()) -> {ok, map()} | {error, error()}.
+policy(Registry, Id) ->
+    case wasm_tools_registry:component(Registry, Id) of
+        {ok, Info} -> {ok, maps:with([capabilities, limits], Info)};
+        {error, _} = E -> E
+    end.
+
+-doc """
+Install a list of components, replacing those already there: what a host
+does at start from its own manifest. Each entry is a map with `source` and
+the options of `install/3`. `on_error => stop` (the default) ends at the
+first failure; `continue` tries them all. See `wasm_tools_install`.
+""".
+-spec provision(registry(), [map()], map()) -> {ok, map()} | {error, error()}.
+provision(Registry, Entries, Opts) ->
+    wasm_tools_install:provision(Registry, Entries, Opts).
 
 %%% ---------------------------------------------------------------- calls ---
 

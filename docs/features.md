@@ -51,6 +51,17 @@ the test suites.
 | MCP progress from a component | not supported |
 | managing components over MCP (load, grant) | not supported, on purpose |
 
+## Installed components
+
+| feature | status |
+| --- | --- |
+| install and uninstall, with an id that names the tools | supported ([Install components](install.md)) |
+| a store that brings components back at start: a directory, or your own | supported |
+| grants and revokes while a component is loaded, from its next call | supported |
+| a ceiling on what installs and grants may give | supported |
+| installing from a URL or an OCI registry | through a fetcher you write; wasm_tools makes no network request |
+| provisioning a list of components | supported |
+
 ## Toolchains checked
 
 Each was checked on 2026-12-01 by building the calculator WIT

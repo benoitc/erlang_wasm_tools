@@ -99,6 +99,7 @@ Every error is a map `#{class, kind, msg, ctx}`:
 | `timeout` | the call ran past its deadline |
 | `cancelled` | the call was cancelled, or its caller or registry went away |
 | `overloaded` | a registry runs as many calls as it may, or the node loads no more modules this second |
+| `store` | a registry's store failed to keep or read an installed component ([Install components](install.md)) |
 
 <!-- check: run -->
 ```erlang
