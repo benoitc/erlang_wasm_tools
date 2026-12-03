@@ -1,0 +1,8 @@
+== snap_rust2: start 2026-12-04 00:14:18, load averages { 5.86 3.64 3.04 }
+=WARNING REPORT==== 4-Dec-2026::00:14:18.609688 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+erlang_wasm 0.18.1, OTP 29
+size 13470 bytes
+snapshot false: load 38782 us, first call 16029 us, next 50: median 313 us, p90 407 us
+snapshot true: load 10108 us, first call 439 us, next 50: median 267 us, p90 352 us
+== snap_rust2: end 2026-12-04 00:14:20, exit 0, load averages { 5.86 3.64 3.04 }

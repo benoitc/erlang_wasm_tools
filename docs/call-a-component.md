@@ -143,12 +143,11 @@ wasm_tools:call(Go, <<"area">>, #{<<"s">> => {<<"rect">>, {3.0, 4.0}},
   next.
 - Limits, deadlines and capabilities apply as without an image. A grant takes
   a new image, since one is valid only under the policy it was taken with.
-- Use it for Go, TinyGo with its scheduler, and JavaScript components: a
-  call took a tenth of the time for Go, a sixth for TinyGo, a little over
-  half for JavaScript. A component that starts in microseconds gains
-  nothing. [Benchmarks](benchmarks.md) has the figures.
-- Not for a Python component built by componentize-py: on erlang_wasm 0.17.0
-  and 0.18.0 its calls are about 3.5 times slower restored than fresh.
+- Use it for Go, TinyGo with its scheduler, JavaScript and Python
+  components: a call took a tenth of the time for Go, a sixth for TinyGo, a
+  little over half for JavaScript, and a sixth less for Python. A component
+  that starts in microseconds gains nothing. [Benchmarks](benchmarks.md) has
+  the figures.
 - A component that imports a host interface cannot be captured in this release:
   `load/2` answers `kind := not_snapshottable`.
 
