@@ -18,8 +18,12 @@ all() ->
     [calculator, data_transform, http_client, custom_host, mcp_server, elixir].
 
 %% Common Test runs each case in its log directory: the examples name their
-%% components from the root of the repository.
+%% components from the root of the repository. Each example loads its
+%% components as an application does at start, without waiting on the node's
+%% load rate (50 module loads a second), so each case starts in a second of its
+%% own: run one after the other, the examples used it up between them.
 init_per_testcase(_TC, Config) ->
+    timer:sleep(1100),
     {ok, Cwd} = file:get_cwd(),
     ok = file:set_cwd(root()),
     [{cwd, Cwd} | Config].

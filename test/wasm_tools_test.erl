@@ -4,8 +4,8 @@ What the suites share: where the test components are, and a one-response HTTP
 server on loopback.
 """.
 
--export([fixture/1, read_fixture/1, load/1, load/2, http_server/0, stop_http_server/1,
-         echo_server/0]).
+-export([fixture/1, read_fixture/1, load/1, load/2, exhaust_load_rate/0, http_server/0,
+         stop_http_server/1, echo_server/0]).
 
 -doc "The path of `test/fixtures/component/<Name>.component.wasm`.".
 -spec fixture(string()) -> file:filename().
@@ -22,8 +22,8 @@ read_fixture(Name) ->
 -doc """
 `wasm_tools:load/2`, tried again for up to two seconds while erlang_wasm refuses
 it for the load rate (50 module loads a second on a node). The suites load many
-components in quick succession; only `wasm_tools_SUITE:load_rate_is_overloaded/1`
-wants to see the refusal, and it calls `wasm_tools:load/1` itself.
+components in quick succession; the cases that want to see the refusal call
+`exhaust_load_rate/0`.
 """.
 -spec load(term()) -> {ok, wasm_tools:component()} | {error, wasm_tools:error()}.
 load(Source) ->
@@ -41,6 +41,56 @@ load(Source, Opts, Tries) ->
         Result ->
             Result
     end.
+
+-doc """
+Use up the node's load rate, and return the errors the loads answered.
+
+The rate counts modules the node's cache admits, and loads of one component at
+the same time share its modules. So 150 copies of the calculator, each with a
+custom section of its own in its core modules, load at once: more than 50
+admissions fall in one second however slow the machine, which loads made one
+after the other do not promise (on a CI runner, 80 spread over two seconds).
+""".
+-spec exhaust_load_rate() -> [wasm_tools:error()].
+exhaust_load_rate() ->
+    Bin = read_fixture("calculator"),
+    Self = self(),
+    Loads = [spawn_link(fun() -> Self ! {loaded, self(), load_once(copy(Bin, N))} end)
+             || N <- lists:seq(1, 150)],
+    [E || {error, E} <- [receive {loaded, P, R} -> R end || P <- Loads]].
+
+load_once(Bin) ->
+    case wasm_tools:load({binary, Bin}) of
+        {ok, C} -> wasm_tools:unload(C);
+        {error, _} = E -> E
+    end.
+
+%% The component with a custom section named after `N' at the end of each of
+%% its core modules (component section 1).
+copy(<<Header:8/binary, Sections/binary>>, N) ->
+    iolist_to_binary([Header | copy_sections(Sections, N)]).
+
+copy_sections(<<>>, _N) ->
+    [];
+copy_sections(<<Id, Rest0/binary>>, N) ->
+    {Size, Rest1} = uleb_decode(Rest0, 0, 0),
+    <<Payload:Size/binary, Rest/binary>> = Rest1,
+    Payload1 = case Id of
+                   1 -> <<Payload/binary, (custom_section(N))/binary>>;
+                   _ -> Payload
+               end,
+    [Id, uleb(byte_size(Payload1)), Payload1 | copy_sections(Rest, N)].
+
+custom_section(N) ->
+    Name = <<"wasm_tools_test">>,
+    Body = <<(uleb(byte_size(Name)))/binary, Name/binary, (integer_to_binary(N))/binary>>,
+    <<0, (uleb(byte_size(Body)))/binary, Body/binary>>.
+
+uleb(V) when V < 128 -> <<V>>;
+uleb(V) -> <<1:1, (V band 127):7, (uleb(V bsr 7))/binary>>.
+
+uleb_decode(<<0:1, B:7, Rest/binary>>, Shift, Acc) -> {Acc bor (B bsl Shift), Rest};
+uleb_decode(<<1:1, B:7, Rest/binary>>, Shift, Acc) -> uleb_decode(Rest, Shift + 7, Acc bor (B bsl Shift)).
 
 -doc """
 An HTTP/1.1 server on a free loopback port that answers every request with
