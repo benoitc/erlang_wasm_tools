@@ -448,6 +448,17 @@ What a host needs came next, for 0.3 (`docs/install.md`):
   management tools to come. A key it leaves out allows nothing of that kind.
 - **A fetcher behaviour.** The library makes no network request; a host gives one for
   URLs and OCI references. A publisher's policy is recorded and never applied.
+- **Snapshots per component.** With `snapshot => true` the holder instantiates the
+  component once, captures it, and owns the image; each call restores it, and falls
+  back to an instantiate if the restore fails. The image is keyed by the policy's WASI
+  options, so a grant takes a new one. It is not kept in the store: a capture costs
+  one instantiation at load, and keeping images on disk would add a format to
+  version for little. A component with a host interface is not
+  captured, as its host functions are built per call with that call's context.
+  Measured, it pays for Go, TinyGo with its scheduler and JavaScript, changes
+  nothing for components that start in microseconds, and makes a componentize-py
+  component slower until erlang_wasm restores its tables faster
+  ([Benchmarks](benchmarks.md)). It stays off by default.
 
 ## 14. Testing strategy
 

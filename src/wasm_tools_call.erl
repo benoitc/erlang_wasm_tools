@@ -67,7 +67,11 @@ exception in it is caught and logged once.
                   result := term(),
                   policy := wasm_tools_policy:policy(),
                   imports => fun((map()) -> map()),
-                  name => binary()}.
+                  name => binary(),
+                  %% A component loaded with `snapshot => true': each call
+                  %% restores this image instead of instantiating.
+                  image => wasm_component:image(),
+                  snapshot_key => binary()}.
 
 -type observer() :: fun(([atom()], map(), map()) -> term()).
 
@@ -395,8 +399,7 @@ execute(#{prepared := Prepared, export := Export, params := Params, result := Re
                       error -> #{}
                   end,
     Imports = maps:merge(wasm_tools_policy:wasi_imports(Policy, OnDeny), HostImports),
-    case wasm_component:instantiate(Prepared, Imports,
-                                    wasm_tools_policy:instance_opts(Policy)) of
+    case instance(Tool, Prepared, Imports, Policy) of
         {ok, Inst} ->
             Sig = {[D || {_, D} <- Params], Result},
             try wasm_component:call(Inst, Export, Sig, Args) of
@@ -408,6 +411,21 @@ execute(#{prepared := Prepared, export := Export, params := Params, result := Re
         {error, E} ->
             {error, normalize(E, Params)}
     end.
+
+%% A fresh instance: restored from the component's image when it has one,
+%% otherwise instantiated. A restore that fails, for example because the
+%% component was unloaded since the call checked it out, falls back to an
+%% instantiate, which answers as a call without an image would.
+instance(#{image := Image, snapshot_key := Key}, Prepared, Imports, Policy) ->
+    Opts = wasm_tools_policy:instance_opts(Policy),
+    case wasm_component:restore(Image, Imports,
+                                Opts#{compatibility_key => Key,
+                                      host_remake => wasm_tools_policy:host_remake(Policy)}) of
+        {ok, _} = Ok -> Ok;
+        {error, _} -> wasm_component:instantiate(Prepared, Imports, Opts)
+    end;
+instance(_Tool, Prepared, Imports, Policy) ->
+    wasm_component:instantiate(Prepared, Imports, wasm_tools_policy:instance_opts(Policy)).
 
 %%% ------------------------------------------------------------- observer ---
 

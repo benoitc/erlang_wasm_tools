@@ -71,6 +71,36 @@ erlang_wasm, so a difference is not the work of either alone.
   runner starts with a heap floor (below).
 - A registry adds one message to check the tool out: a few microseconds.
 
+## Snapshots
+
+What `snapshot => true` changes for one calculator per toolchain (the components
+of [Features](features.md)): `multiply(6, 7)` under the default limits, the
+median of the 50 calls after the first, in milliseconds. Measured on the same
+machine with erlang_wasm 0.17.0 and OTP 29, three runs (2026-12-02 and
+2026-12-03, 5-minute load average between 0.9 and 2.9), by
+`bench/scripts/snapshots.sh`; the raw output is in
+`bench/results/2026-12-02-mini01/`.
+
+| component | fresh instance | restored image |
+| --- | --- | --- |
+| Go 1.27, wasip1 reactor | 57.4 to 68.3 | 6.6 to 7.3 |
+| TinyGo, default scheduler | 9.7 to 10.8 | 1.6 to 1.7 |
+| JavaScript, componentize-js | 19.6 to 22.3 | 11.9 to 13.3 |
+| Python, componentize-py | 79.2 to 86.8 | 303.8 to 325.2 |
+| TinyGo, `-scheduler=none` | 0.21 to 0.27 | 0.21 to 0.50 |
+| Rust | 0.22 to 0.27 | 0.15 to 0.35 |
+
+- A snapshot pays for a component that does a lot before its first call: Go
+  and TinyGo start their runtime, JavaScript its interpreter.
+- A component that starts in microseconds gains nothing measurable: the
+  spread between runs is wider than the difference.
+- A Python component built by componentize-py is about 3.5 times slower
+  restored than fresh on erlang_wasm 0.17.0 and 0.18.0. The restore writes the
+  component's function tables one entry at a time, and this component has
+  thousands of entries. A fix is proposed to erlang_wasm; until it ships, load
+  Python components without a snapshot.
+- The capture costs one instantiation, at load and after each grant.
+
 ## Heap floor
 
 A fresh process that instantiates a component grows its heap step by step;

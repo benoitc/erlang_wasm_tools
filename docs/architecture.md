@@ -54,6 +54,7 @@ it, as `authorize/2` does, and give helpers that modules share `-doc false`.
 | `wasm_tools_host_SUITE` | host interfaces |
 | `wasm_tools_registry_SUITE` | registries |
 | `wasm_tools_install_SUITE` | installed components: ids, the store, grants and revokes, the ceiling, a fetcher, provisioning |
+| `wasm_tools_snapshot_SUITE` | components loaded with a snapshot: the same answers, isolation and limits, an image taken again after a grant |
 | `wasm_tools_json_SUITE`, `wasm_tools_json_prop_SUITE` | the JSON mapping, by example and by property |
 | `wasm_tools_mcp_SUITE` | MCP, through barrel_mcp's server and client |
 | `wasm_tools_docs_SUITE` | every Erlang block of these pages |

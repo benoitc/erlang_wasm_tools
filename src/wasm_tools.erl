@@ -92,7 +92,12 @@ Options:
 - `observer`: called with `[wasm_tools, load, stop]` and, for its calls, the
   call events and `[wasm_tools, http, denied]` (`wasm_tools_call`);
 - `sha256`: the digest the bytes must have, in hex;
-- `max_bytes`: the largest component accepted, 64 MiB by default.
+- `max_bytes`: the largest component accepted, 64 MiB by default;
+- `snapshot`: `true` to take an image of the component once it has started,
+  which each call then restores instead of instantiating; `false` by default.
+  It pays for a component whose start is costly, such as one built by TinyGo or
+  Go; a component that imports a host interface is refused with
+  `kind := not_snapshottable`.
 
 A component whose imports are not all provided does not load.
 """.

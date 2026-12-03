@@ -34,7 +34,7 @@ kept to `[a-z0-9_-]` and 32 characters:
 -define(LOAD_TRIES, 50).
 %% The load options an install keeps; everything else in `Opts' is the
 %% install's own.
--define(LOAD_OPTS, [capabilities, limits, meta, sha256, max_bytes]).
+-define(LOAD_OPTS, [capabilities, limits, meta, sha256, max_bytes, snapshot]).
 
 -doc """
 Install the component at `Source` into `Registry`. Options: `id`,
@@ -244,7 +244,8 @@ meta(Id, Source, Info, Component, Size, Opts) ->
              capabilities => maps:get(capabilities, Opts, #{}),
              limits => maps:get(limits, Opts, untrusted),
              meta => maps:get(meta, Opts, #{}),
-             exports => maps:get(exports, Opts, all)},
+             exports => maps:get(exports, Opts, all),
+             snapshot => maps:get(snapshot, Opts, false) =:= true},
     case Info of
         #{policy := Policy} when is_binary(Policy) -> Meta#{publisher_policy => Policy};
         #{} -> Meta

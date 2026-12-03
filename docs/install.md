@@ -28,8 +28,10 @@ wasm_tools:call(Host, <<"calculator_add">>, #{<<"a">> => 20, <<"b">> => 22}).
 - The id comes from the file name, without `.wasm` (and `.component` before
   it). Give `id` to choose it; an id is 1 to 32 of `a-z`, `0-9`, `_` and `-`.
 - `install/3` takes the options of `load/2` (`capabilities`, `limits`, `meta`,
-  `sha256`) and of `add/3` (`exports`). An id already installed is refused;
-  `replace => true` replaces it, under the same tool names.
+  `sha256`, `snapshot`) and of `add/3` (`exports`). With `snapshot => true` the
+  image is taken again at each start and after each grant.
+- An id already installed is refused; `replace => true` replaces it, under the
+  same tool names.
 - Without `store`, a registry keeps its components for its own life only.
 
 ## Get them back after a restart

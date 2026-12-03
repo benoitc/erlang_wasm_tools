@@ -20,7 +20,7 @@ the test suites.
 | WASI 0.3 components | not supported (erlang_wasm runs them; wasm_tools gives 0.2 imports only) |
 | `wasi:config/store` 0.2.0-rc.1 | supported, with the `config` capability (erlang_wasm 0.17); without it a component that imports it does not load |
 | a fresh instance per call | always; no instance is reused or kept between calls |
-| snapshots of an initialized instance | not yet: a component that embeds an interpreter starts it on every call |
+| snapshots of an initialized instance | supported with `snapshot => true`: each call restores an image taken once the component has started ([Benchmarks](benchmarks.md) says what it changes); not for a component that imports a host interface; slower for a componentize-py component until erlang_wasm restores its tables faster |
 
 ## Capabilities and limits
 
