@@ -76,29 +76,26 @@ erlang_wasm, so a difference is not the work of either alone.
 What `snapshot => true` changes for one calculator per toolchain (the components
 of [Features](features.md)): `multiply(6, 7)` under the default limits, the
 median of the 50 calls after the first, in milliseconds. Measured on the same
-machine with erlang_wasm 0.17.0 and OTP 29, three runs (2026-12-02 and
-2026-12-03, 5-minute load average between 0.9 and 2.9), by
-`bench/scripts/snapshots.sh`; the raw output is in
-`bench/results/2026-12-02-mini01/`.
+machine with erlang_wasm 0.18.1 and OTP 29, three runs on 2026-12-04 (5-minute
+load average between 1.6 and 4.0), by `bench/scripts/snapshots.sh`; the raw
+output is in `bench/results/2026-12-04-mini01/`.
 
 | component | fresh instance | restored image |
 | --- | --- | --- |
-| Go 1.27, wasip1 reactor | 57.4 to 68.3 | 6.6 to 7.3 |
-| TinyGo, default scheduler | 9.7 to 10.8 | 1.6 to 1.7 |
-| JavaScript, componentize-js | 19.6 to 22.3 | 11.9 to 13.3 |
-| Python, componentize-py | 79.2 to 86.8 | 303.8 to 325.2 |
-| TinyGo, `-scheduler=none` | 0.21 to 0.27 | 0.21 to 0.50 |
-| Rust | 0.22 to 0.27 | 0.15 to 0.35 |
+| Go 1.27, wasip1 reactor | 67.4 to 90.5 | 7.6 to 8.4 |
+| TinyGo, default scheduler | 10.8 to 11.3 | 1.7 to 1.8 |
+| JavaScript, componentize-js | 23.1 to 29.4 | 13.7 to 16.9 |
+| Python, componentize-py | 92.4 to 105.1 | 76.3 to 90.7 |
+| TinyGo, `-scheduler=none` | 0.21 | 0.21 to 0.23 |
+| Rust | 0.21 to 0.31 | 0.15 to 0.27 |
 
 - A snapshot pays for a component that does a lot before its first call: Go
-  and TinyGo start their runtime, JavaScript its interpreter.
+  and TinyGo start their runtime, JavaScript and Python their interpreter.
 - A component that starts in microseconds gains nothing measurable: the
   spread between runs is wider than the difference.
-- A Python component built by componentize-py is about 3.5 times slower
-  restored than fresh on erlang_wasm 0.17.0 and 0.18.0. The restore writes the
-  component's function tables one entry at a time, and this component has
-  thousands of entries. A fix is proposed to erlang_wasm; until it ships, load
-  Python components without a snapshot.
+- On erlang_wasm 0.17.0 a restored Python component was about 3.5 times
+  slower than a fresh one (`bench/results/2026-12-02-mini01/`); 0.18.1 fixed
+  that, and wasm_tools requires it.
 - The capture costs one instantiation, at load and after each grant.
 
 ## Heap floor

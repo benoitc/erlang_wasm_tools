@@ -1,5 +1,5 @@
 %{
   "h1": {:hex, :erlang_h1, "0.14.0", "e0cc127348e6dfe7d5ddda0497e659c6bef444f79c0f47b57dc435010894e596", [:rebar3], [], "hexpm", "563a8f9195632ba6aa2ddda5a6527dd570536b344e24fdc491f1f0ed56c50ecd"},
   "h2": {:hex, :h2, "0.19.1", "05dbc49ffa03f7cb8d1570b1ada452dd4bb695cd65a1215ceb3a17bdb808b72d", [:rebar3], [], "hexpm", "6acebcd21ed871b318c00baba56af4a43383e9053ac4446983c9a6ea65886c85"},
-  "wasm": {:hex, :erlang_wasm, "0.17.0", "5678a2ec04e49d07f3326848c1bfa416833b40a1dcc7bc663efe227c7e1b4227", [:rebar3], [{:h1, "~> 0.14.0", [hex: :erlang_h1, repo: "hexpm", optional: false]}, {:h2, "~> 0.19.1", [hex: :h2, repo: "hexpm", optional: false]}], "hexpm", "57c272cebd33fa4f6d6ee52b34bc9a8b50d98af8030e2a707048b1b728d7088a"},
+  "wasm": {:hex, :erlang_wasm, "0.18.1", "01c4594b640d1732792b8665dd860ad6369e5f4e35216cb1d4e9766d173e67df", [:rebar3], [{:h1, "~> 0.14.0", [hex: :erlang_h1, repo: "hexpm", optional: false]}, {:h2, "~> 0.19.1", [hex: :h2, repo: "hexpm", optional: false]}], "hexpm", "609a26f3f27003a0775706673224970e6678ff366ca987fa0b6bf1c370099c04"},
 }

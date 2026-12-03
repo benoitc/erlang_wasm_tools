@@ -20,7 +20,7 @@ the test suites.
 | WASI 0.3 components | not supported (erlang_wasm runs them; wasm_tools gives 0.2 imports only) |
 | `wasi:config/store` 0.2.0-rc.1 | supported, with the `config` capability (erlang_wasm 0.17); without it a component that imports it does not load |
 | a fresh instance per call | always; no instance is reused or kept between calls |
-| snapshots of an initialized instance | supported with `snapshot => true`: each call restores an image taken once the component has started ([Benchmarks](benchmarks.md) says what it changes); not for a component that imports a host interface; slower for a componentize-py component until erlang_wasm restores its tables faster |
+| snapshots of an initialized instance | supported with `snapshot => true`: each call restores an image taken once the component has started ([Benchmarks](benchmarks.md) says what it changes); not for a component that imports a host interface |
 
 ## Capabilities and limits
 
@@ -93,7 +93,8 @@ export traps until that has run. Before 0.17.0, erlang_wasm did not run it,
 so every call of such a component failed. Before 0.15.1, it took minutes to
 link a component that embeds an interpreter: on 0.15.0 the Python calculator
 never finished its first call and the JavaScript one took about 19 s per call.
-wasm_tools 0.2.0 requires erlang_wasm 0.17; 0.1.1 requires 0.16.
+This version of wasm_tools requires erlang_wasm 0.18.1; 0.2.0 requires 0.17, and
+0.1.1 requires 0.16.
 
 Same answers whichever toolchain built the component: `go_matches_rust` in
 `wasm_tools_SUITE` calls every export of `data_transform` built by TinyGo
