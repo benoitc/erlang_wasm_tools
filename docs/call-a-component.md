@@ -121,6 +121,37 @@ wasm_tools:call(Limits, <<"forever">>, #{}, #{timeout => 50}).
 %% => {error, #{class := timeout, kind := deadline}}
 ```
 
+## Skip a component's start
+
+Some components do a lot before their first call: a TinyGo or Go component
+sets up its runtime, a component that embeds an interpreter starts it. A fresh
+instance per call pays that every time. With `snapshot => true`, wasm_tools
+takes an image of the component once it has started, and each call restores
+that image instead.
+
+<!-- check: run -->
+```erlang
+{ok, Go} = wasm_tools:load({file, "test/fixtures/component/data_transform_go.component.wasm"},
+                           #{snapshot => true}),
+wasm_tools:call(Go, <<"area">>, #{<<"s">> => {<<"rect">>, {3.0, 4.0}},
+                                  <<"u">> => <<"metric">>}).
+%% => {ok, 12.0}
+```
+
+- A call still gets an instance of its own: a restore shares the image's
+  memory until the call writes to it, and nothing a call does is seen by the
+  next.
+- Limits, deadlines and capabilities apply as without an image. A grant takes
+  a new image, since one is valid only under the policy it was taken with.
+- Use it for Go, TinyGo with its scheduler, and JavaScript components: a
+  call took a tenth of the time for Go, a sixth for TinyGo, a little over
+  half for JavaScript. A component that starts in microseconds gains
+  nothing. [Benchmarks](benchmarks.md) has the figures.
+- Not for a Python component built by componentize-py: on erlang_wasm 0.17.0
+  and 0.18.0 its calls are about 3.5 times slower restored than fresh.
+- A component that imports a host interface cannot be captured in this release:
+  `load/2` answers `kind := not_snapshottable`.
+
 ## Start, wait, cancel
 
 `start_call/4` returns at once. The process that started the call waits for it

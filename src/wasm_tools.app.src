@@ -22,6 +22,7 @@
              "test/fixtures/component/calculator/wit/calculator.wit",
              "test/fixtures/component/custom_host.component.wasm",
              "test/fixtures/component/data_transform.component.wasm",
+             "test/fixtures/component/data_transform_go.component.wasm",
              "test/fixtures/component/http_client.component.wasm",
              "test/fixtures/component/limits.component.wasm",
              "test/fixtures/component/erlang_wasm/wasienv.component.wasm",

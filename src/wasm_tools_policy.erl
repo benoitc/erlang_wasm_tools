@@ -63,6 +63,7 @@ throughput under many concurrent calls. `docs/benchmarks.md` has the numbers;
 """.
 
 -export([new/2, wasi_imports/1, wasi_imports/2, instance_opts/1, limits/1, timeout/1,
+         snapshot_key/1, host_remake/1,
          heap_words/1, min_heap_words/1, clamp/2, open_world/1, authorize/2]).
 
 -export_type([policy/0, capabilities/0, limits/0]).
@@ -438,6 +439,24 @@ reporting(Rules, OnDeny) ->
 instance_opts(#{limits := L}) ->
     maps:put(resource_closer, fun wasi_preview2:close_resource/1,
              maps:with(?INSTANCE_LIMITS, L)).
+
+-doc """
+What an image of a component captured under this policy depends on: its WASI
+options, hashed. An image restores only under a policy with the same key, so a
+grant that changes them needs a new capture.
+""".
+-spec snapshot_key(policy()) -> binary().
+snapshot_key(#{wasi := Opts}) ->
+    crypto:hash(sha256, term_to_binary(Opts, [deterministic])).
+
+-doc """
+The `host_remake` of a restore under this policy: it opens again, for the new
+instance, the standard streams and directories the guest took while it was
+captured.
+""".
+-spec host_remake(policy()) -> fun((term()) -> {ok, atom(), term()} | {error, atom()}).
+host_remake(#{wasi := Opts}) ->
+    wasi_preview2:host_remake(Opts).
 
 -doc "Every limit, the instance's and the runner's.".
 -spec limits(policy()) -> map().

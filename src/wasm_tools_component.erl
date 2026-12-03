@@ -61,7 +61,9 @@ stream, a future or an error context.
                          policy := wasm_tools_policy:policy(),
                          host := map(),
                          holder := pid(),
-                         observer := wasm_tools_call:observer() | undefined}.
+                         observer := wasm_tools_call:observer() | undefined,
+                         image => wasm_component:image(),
+                         snapshot_key => binary()}.
 
 -type error() :: #{class := atom(), kind := atom(), msg := binary(), ctx := map()}.
 
@@ -108,8 +110,9 @@ host interfaces provide, and start its holder.
 Options: `capabilities` and `limits` (`wasm_tools_policy`), `host` (host
 interfaces, `wasm_tools_host`), `meta` (per tool name or export name: `title`,
 `description`, `annotations`), `owner` (the process the holder belongs to,
-the caller by default), `observer`, `sha256` (the expected digest, hex), and
-`max_bytes`.
+the caller by default), `observer`, `sha256` (the expected digest, hex),
+`max_bytes`, and `snapshot`: the holder instantiates the component once,
+captures it, and owns the image; each call restores it (`wasm_tools_call`).
 """.
 -spec load(source(), map()) -> {ok, component()} | {error, error()}.
 load(Source, Opts) when is_map(Opts) ->
@@ -150,7 +153,15 @@ load_checked(Source, Opts, Policy, Host, Observer) ->
                                   host => Host, holder => Holder,
                                   observer => Observer},
                             Holder ! {component, C},
-                            {ok, C};
+                            case maps:get(snapshot, Opts, false) of
+                                true ->
+                                    case captured(C) of
+                                        {ok, _} = Ok -> Ok;
+                                        {error, _} = E -> unload(C), E
+                                    end;
+                                false ->
+                                    {ok, C}
+                            end;
                         {error, _} = E ->
                             E
                     end;
@@ -183,6 +194,9 @@ rehold(#{holder := Holder, prepared := Prepared} = C, Owner) ->
                 {ok, New} ->
                     Held = C#{holder := New},
                     New ! {component, Held},
+                    %% The new holder holds the image once it has read that
+                    %% message: wait for it, so the old holder may go.
+                    {ok, _} = from_holder(New),
                     {ok, Held};
                 {error, _} = E ->
                     E
@@ -203,6 +217,10 @@ with_policy(#{holder := Holder, imports := Imports, host := Host} = C, Caps, Lim
     case wasm_tools_policy:new(Caps, Limits) of
         {ok, Policy} ->
             case missing_imports(Imports, Policy, Host) of
+                [] when is_map_key(image, C) ->
+                    %% An image is valid only under the policy it was
+                    %% captured with.
+                    captured(C#{policy := Policy});
                 [] ->
                     New = C#{policy := Policy},
                     Holder ! {component, New},
@@ -294,10 +312,16 @@ callable_tool(_C, #{callable := {false, Why}, export := Export}, _Name) ->
                 <<"this export cannot be called with a fresh instance per call">>,
                 #{export => Export, reason => Why})};
 callable_tool(#{prepared := Prepared, policy := Policy, host := Host,
-                imports := Imports}, #{export := Export, params := Params,
-                                       result := Result}, Name) ->
-    Tool = #{prepared => Prepared, export => Export, params => Params,
-             result => Result, policy => Policy, name => Name},
+                imports := Imports} = C, #{export := Export, params := Params,
+                                           result := Result}, Name) ->
+    Tool0 = #{prepared => Prepared, export => Export, params => Params,
+              result => Result, policy => Policy, name => Name},
+    Tool = case C of
+               #{image := Image, snapshot_key := Key} ->
+                   Tool0#{image => Image, snapshot_key => Key};
+               #{} ->
+                   Tool0
+           end,
     case maps:size(Host) of
         0 -> {ok, Tool};
         _ -> {ok, Tool#{imports => fun(Ctx) -> wasm_tools_host:imports(Host, Imports, Ctx) end}}
@@ -479,11 +503,87 @@ holder(Prepared, Owner, Loader) ->
 hold(OwnerRef, C) ->
     receive
         {get, From, Ref} -> From ! {Ref, C}, hold(OwnerRef, C);
-        %% The same component under a new policy (`with_policy/3').
-        {component, New} -> hold(OwnerRef, New);
+        %% The same component under a new policy (`with_policy/3'), or with
+        %% the image another holder captured (`rehold/2'): this holder keeps
+        %% the image alive from now on.
+        {component, New} ->
+            ok = keep_image(C, New),
+            hold(OwnerRef, New);
+        %% Capture an image of the component: this process owns it, so it
+        %% lives as long as the holder does.
+        {capture, From, Ref, Of} ->
+            Result = capture(Of),
+            Next = case Result of
+                       {ok, New} -> ok = keep_image(C, New), New;
+                       {error, _} -> C
+                   end,
+            From ! {Ref, Result},
+            hold(OwnerRef, Next);
         {stop, _From} -> ok;
         {'DOWN', OwnerRef, process, _, _} -> ok;
         _ -> hold(OwnerRef, C)
+    end.
+
+%%% ------------------------------------------------------------- snapshots ---
+
+%% Ask the holder to capture `C' and wait, at most the policy's deadline: the
+%% capture runs the component's start, which is guest code.
+captured(#{holder := Holder, policy := Policy} = C) ->
+    Ref = monitor(process, Holder),
+    Holder ! {capture, self(), Ref, C},
+    receive
+        {Ref, Result} ->
+            erlang:demonitor(Ref, [flush]),
+            Result;
+        {'DOWN', Ref, process, Holder, _} ->
+            {error, err(link, unloaded, <<"the component was unloaded">>, #{})}
+    after wasm_tools_policy:timeout(Policy) ->
+        exit(Holder, kill),
+        erlang:demonitor(Ref, [flush]),
+        {error, err(timeout, deadline, <<"capturing the component ran past its deadline">>,
+                    #{during => snapshot})}
+    end.
+
+%% In the holder: one instance under the policy, captured as it stands once
+%% the component has started, then destroyed.
+capture(#{prepared := Prepared, policy := Policy, host := Host} = C)
+  when map_size(Host) =:= 0 ->
+    Opts = (wasm_tools_policy:instance_opts(Policy))#{snapshotable => true},
+    case wasm_component:instantiate(Prepared, wasm_tools_policy:wasi_imports(Policy), Opts) of
+        {ok, Inst} ->
+            Key = wasm_tools_policy:snapshot_key(Policy),
+            Result = wasm_component:snapshot(
+                       Inst, #{snapshot_hooks => wasi_preview2:snapshot_hooks(),
+                               compatibility_key => Key}),
+            _ = wasm_component:destroy(Inst, fun wasi_preview2:close_resource/1),
+            case Result of
+                {ok, Image} -> {ok, C#{image => Image, snapshot_key => Key}};
+                {error, E} -> {error, not_snapshottable(E)}
+            end;
+        {error, E} ->
+            {error, not_snapshottable(E)}
+    end;
+capture(_C) ->
+    {error, err(invalid, not_snapshottable,
+                <<"a component with host interfaces cannot be captured">>,
+                #{reason => host_interfaces})}.
+
+not_snapshottable(Reason) ->
+    err(invalid, not_snapshottable, <<"the component cannot be captured">>,
+        #{reason => Reason}).
+
+%% Hold the image `New' has, if this holder does not already, and let go of the
+%% one `Old' had.
+keep_image(#{image := Same}, #{image := Same}) ->
+    ok;
+keep_image(Old, New) ->
+    case New of
+        #{image := Image} -> _ = wasm_component:acquire(Image), ok;
+        #{} -> ok
+    end,
+    case Old of
+        #{image := Prev} -> wasm_component:release(Prev);
+        #{} -> ok
     end.
 
 %%% ---------------------------------------------------------------- names ---

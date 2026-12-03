@@ -357,7 +357,8 @@ restore_one(Id, #{ceiling := Ceiling} = State) ->
         ok ?= wasm_tools_grant:within(Caps, Limits, Ceiling),
         {ok, C} ?= load_retrying(Bytes, #{capabilities => Caps, limits => Limits,
                                           meta => maps:get(meta, Meta, #{}),
-                                          sha256 => maps:get(digest, Meta)}, 50),
+                                          sha256 => maps:get(digest, Meta),
+                                          snapshot => maps:get(snapshot, Meta, false)}, 50),
         Added = add_tools(C, #{namespace => Id, exports => Exports}, State),
         ok = wasm_tools_component:unload(C),
         {ok, Names, Key, State1} ?= Added,
@@ -470,7 +471,7 @@ comp(Id, Meta, Names, Key) ->
 
 info(#{id := Id, meta := Meta, names := Names}) ->
     (maps:with([source, digest, size, installed_at, capabilities, limits, exports,
-                publisher_policy], Meta))#{id => Id, tools => Names}.
+                snapshot, publisher_policy], Meta))#{id => Id, tools => Names}.
 
 %% A store callback, its failure made an error value. Without a store, the
 %% registry keeps components for its own life only.
