@@ -30,6 +30,8 @@ kept to `[a-z0-9_-]` and 32 characters:
 -type error() :: #{class := atom(), kind := atom(), msg := binary(), ctx := map()}.
 
 -define(MAX_ID, 32).
+%% How many times provisioning waits 100 ms for the node's load rate.
+-define(LOAD_TRIES, 50).
 %% The load options an install keeps; everything else in `Opts' is the
 %% install's own.
 -define(LOAD_OPTS, [capabilities, limits, meta, sha256, max_bytes]).
@@ -63,7 +65,9 @@ An entry is a map with `source` and any option of `install/3`. With
 `on_error => stop` (the default) the first failure ends it and the answer is
 `{error, Error}`, whose `ctx` holds the report so far; with `continue`, every
 entry is tried and the answer is `{ok, Report}`, failures included.
-`Report` is `#{installed => [Id], failed => [#{source, error}]}`.
+`Report` is `#{installed => [Id], failed => [#{source, error}]}`. An entry
+the node refuses for its load rate waits for the next second, up to five
+seconds, rather than fail.
 """.
 -spec provision(wasm_tools_registry:registry(), [map()], map()) ->
           {ok, map()} | {error, error()}.
@@ -78,7 +82,7 @@ provision(_Registry, [], _Stop, Report) ->
     {ok, done(Report)};
 provision(Registry, [#{source := Source} = Entry | Rest], Stop, Report) ->
     Opts = (maps:remove(source, Entry))#{replace => true},
-    case install(Registry, Source, Opts) of
+    case install_waiting(Registry, Source, Opts, ?LOAD_TRIES) of
         {ok, #{id := Id}} ->
             provision(Registry, Rest, Stop,
                       Report#{installed := [Id | maps:get(installed, Report)]});
@@ -96,6 +100,18 @@ failed(Registry, Rest, Stop, Report, Source, E) ->
         true -> {error, err(invalid, provisioning_failed,
                             <<"an entry could not be installed">>, done(Report1))};
         false -> provision(Registry, Rest, Stop, Report1)
+    end.
+
+%% erlang_wasm loads at most so many modules a second on a node. A list is
+%% installed at once, often at start, so an entry waits for the next second
+%% rather than fail for it, as a registry restoring its store does.
+install_waiting(Registry, Source, Opts, Tries) ->
+    case install(Registry, Source, Opts) of
+        {error, #{class := overloaded, kind := load_rate_exceeded}} when Tries > 1 ->
+            timer:sleep(100),
+            install_waiting(Registry, Source, Opts, Tries - 1);
+        Result ->
+            Result
     end.
 
 done(#{installed := I, failed := F}) ->

@@ -134,6 +134,8 @@ Installed.
 
 - `on_error => stop`, the default, ends at the first entry that fails and
   answers `kind := provisioning_failed`, with the report so far in `ctx`.
+- erlang_wasm loads at most 50 modules a second on a node; an entry it refuses
+  for that waits for the next second, up to five seconds, rather than fail.
 
 <!-- check: run -->
 ```erlang
