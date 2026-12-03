@@ -340,7 +340,7 @@ provision(_) ->
 %% `load_rate_exceeded'.
 provision_waits_for_the_load_rate(_) ->
     {ok, Reg} = wasm_tools:start_link(#{}),
-    ok = exhaust_load_rate(80),
+    [_ | _] = wasm_tools_test:exhaust_load_rate(),
     {ok, #{installed := [<<"calculator">>, <<"env">>], failed := []}} =
         provision(Reg, [#{source => {file, wasm_tools_test:fixture("calculator")}},
                         #{source => {file, wasm_tools_test:fixture("erlang_wasm/wasienv")},
@@ -384,14 +384,6 @@ provision(Reg, Entries, Opts) ->
 
 %% Load until the node refuses for its load rate, as wasm_tools_SUITE's
 %% `load_rate_is_overloaded' does.
-exhaust_load_rate(0) ->
-    ct:fail(load_rate_never_reached);
-exhaust_load_rate(N) ->
-    case wasm_tools:load({file, wasm_tools_test:fixture("calculator")}) of
-        {ok, C} -> ok = wasm_tools:unload(C), exhaust_load_rate(N - 1);
-        {error, #{kind := load_rate_exceeded}} -> ok
-    end.
-
 mode(Path) ->
     {ok, #file_info{mode = Mode}} = file:read_file_info(Path),
     Mode band 8#777.

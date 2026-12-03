@@ -208,12 +208,8 @@ wasi_imports_link(_) ->
 %% erlang_wasm loads at most 50 modules a second on a node. Past that a load
 %% is refused for a moment: overloaded, not a broken component.
 load_rate_is_overloaded(_) ->
-    Results = [case wasm_tools:load(fixture("calculator")) of
-                   {ok, C} -> ok = wasm_tools:unload(C), ok;
-                   {error, E} -> E
-               end || _ <- lists:seq(1, 80)],
-    [#{class := overloaded, kind := load_rate_exceeded} | _] =
-        [E || #{} = E <- Results],
+    [_ | _] = [E || #{class := overloaded, kind := load_rate_exceeded} = E
+                        <- wasm_tools_test:exhaust_load_rate()],
     %% Let the window pass for the cases that follow.
     timer:sleep(1100),
     {ok, C} = wasm_tools_test:load(fixture("calculator")),
