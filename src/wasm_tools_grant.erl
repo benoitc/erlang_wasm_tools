@@ -142,11 +142,14 @@ mount_allowed(Host, _Mode, Dir) ->
     inside(Host, Dir).
 
 %% Whether `Path' is `Dir' or below it, compared by path segments after
-%% making both absolute, so `/srv/data2' is not inside `/srv/data'.
+%% making both absolute, so `/srv/data2' is not inside `/srv/data'. A `..'
+%% segment would climb out of `Dir' once the file system resolves it, so a
+%% path with one is never inside.
 inside(Path, Dir) ->
     P = filename:split(filename:absname(Path)),
     D = filename:split(filename:absname(Dir)),
-    lists:prefix(D, P).
+    not lists:member("..", P) andalso not lists:member(<<"..">>, P)
+        andalso lists:prefix(D, P).
 
 names(_Kind, [], _Allowed) -> ok;
 names(Kind, [Name | Rest], Allowed) ->
