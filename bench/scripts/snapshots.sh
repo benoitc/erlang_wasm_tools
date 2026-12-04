@@ -1,12 +1,13 @@
 #!/bin/zsh -l
 # Runs the snapshot measurements three times (or the runs named, as in
 # `snapshots.sh 2 3`), one at a time; before each, waits until no other Erlang
-# node has run for 30 seconds (an hour at most).
+# node has run for 30 seconds (an hour at most). An escript's node shows under
+# the script's name, not beam.smp, so its `-progname erl' is matched too.
 cd ~/wasm_tools_bench
 quiet() {
   local calm=0 waited=0
   while (( calm < 6 )); do
-    if pgrep -f beam.smp >/dev/null; then calm=0; else calm=$((calm + 1)); fi
+    if pgrep -f 'beam.smp|-progname erl' >/dev/null; then calm=0; else calm=$((calm + 1)); fi
     sleep 5; waited=$((waited + 5))
     (( waited > 3600 )) && { echo "gave up waiting for a quiet machine"; exit 1; }
   done
