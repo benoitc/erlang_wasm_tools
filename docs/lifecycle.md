@@ -68,6 +68,37 @@ To move a registry to a new version of a component, add the new one under new
 names (or another namespace), switch your callers, then remove the old names.
 Calls running on the old version finish on it.
 
+## An installed component belongs to its registry
+
+`wasm_tools:install/3` loads the component in your process, then hands it to
+the registry, which keeps the only holder. Your process can exit: the component
+stays until `uninstall/2` or until the registry stops. A grant, a revoke, a
+reset, a replace and an uninstall each happen in one registry call, so a call
+sees the component before or after the change, never half of it.
+
+| when | calls already running | the next call |
+| --- | --- | --- |
+| `grant/3`, `revoke/3`, `reset/2` | keep the capabilities they started with | has the new ones |
+| an install with `replace => true`, or `load-component` with the same id | finish on the old component | runs the new one, with the grants it was installed with |
+| `uninstall/2` | finish | answers `#{class := link, kind := unknown_tool}` |
+| the registry stops | are killed | |
+| a registry starts with the same store | | finds every stored component, with its grants |
+
+The MCP management tools belong to the registry too: they go when it stops,
+with the tools it exposed.
+
+## A snapshot image lives with its holder
+
+A component loaded or installed with `snapshot => true` is instantiated once,
+and its holder keeps the image each call restores.
+
+- A grant, a revoke or a reset captures a new image, under the new capabilities,
+  before the next call can check the component out.
+- The image is released with the holder: on `unload/1`, when a registry removes
+  or uninstalls the component, or when it stops.
+- The store does not keep images. A registry that starts again captures each
+  one again as it installs the component, which costs one instantiation each.
+
 ## Shutdown
 
 Put registries in your supervision tree (`wasm_tools:child_spec/1`). When your
