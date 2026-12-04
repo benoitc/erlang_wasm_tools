@@ -46,9 +46,9 @@ end_per_group(_, _Config) ->
 
 nothing_by_default(_) ->
     {ok, P} = wasm_tools_policy:new(#{}, untrusted),
-    ?assertEqual((wasm_limits:untrusted())#{min_heap_words => 16384},
+    ?assertEqual((wasm_limits:untrusted())#{min_heap_words => 32768},
                  wasm_tools_policy:limits(P)),
-    ?assertEqual(16384, wasm_tools_policy:min_heap_words(P)),
+    ?assertEqual(32768, wasm_tools_policy:min_heap_words(P)),
     ?assertEqual(1000, wasm_tools_policy:timeout(P)),
     Opts = wasm_tools_policy:instance_opts(P),
     ?assertEqual(lists:sort([fuel, max_depth, max_memory_pages, max_host_calls,

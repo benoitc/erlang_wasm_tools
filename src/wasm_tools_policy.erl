@@ -52,10 +52,12 @@ default) and `trusted` are erlang_wasm's presets (`wasm_limits:untrusted/0`,
 the `trusted` preset. At a call, limits can only be lowered (`clamp/2`).
 
 One limit is wasm_tools' own: `min_heap_words`, the heap a call's process
-starts with, 16384 words (128 KiB) by default. A fresh process that
+starts with, 32768 words (256 KiB) by default. A fresh process that
 instantiates a component otherwise grows its heap step by step, and that
 growth is much of the cost of a call: with the default a small call is about
-a fifth faster, and calls per second rise too. A component that passes large
+a fifth faster, and calls per second rise too. 32768 rather than 16384 keeps a
+call that passes a small record from collecting once (`data_transform`, about
+a third faster). A component that passes large
 records gains more from a larger floor (65536 words made one 30% faster
 again), at the price of memory each running call holds, which lowers
 throughput under many concurrent calls. `docs/benchmarks.md` has the numbers;
@@ -89,8 +91,8 @@ throughput under many concurrent calls. `docs/benchmarks.md` has the numbers;
 %% `max_heap_words' are the runner's.
 -define(INSTANCE_LIMITS, [fuel, max_depth, max_memory_pages, max_host_calls]).
 -define(LIMIT_KEYS, [timeout, max_heap_words, min_heap_words | ?INSTANCE_LIMITS]).
-%% wasm_tools' own: the heap a runner starts with, in words (128 KiB).
--define(MIN_HEAP_WORDS, 16384).
+%% wasm_tools' own: the heap a runner starts with, in words (256 KiB).
+-define(MIN_HEAP_WORDS, 32768).
 %% The wasi:sockets interfaces, with nothing allowed: they link, and every
 %% operation is refused, a socket cannot even be created.
 -define(NO_NETWORK, #{connect => [], listen => [], resolve => deny,

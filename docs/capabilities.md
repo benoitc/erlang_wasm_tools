@@ -119,7 +119,7 @@ wasm_tools:call(Spin, <<"grow">>, #{<<"mib">> => 8}).
 | `max_depth` | call depth | 256 |
 | `max_host_calls` | calls into the host | 10,000 |
 | `max_heap_words` | the call process's Erlang heap | 8,388,608 |
-| `min_heap_words` | the heap the call process starts with (wasm_tools' own) | 16,384 |
+| `min_heap_words` | the heap the call process starts with (wasm_tools' own) | 32,768 |
 
 `limits` is `untrusted` (the default), `trusted` (no fuel ceiling, no deadline,
 no memory bound: for code you wrote) or a map merged over `untrusted`. A
