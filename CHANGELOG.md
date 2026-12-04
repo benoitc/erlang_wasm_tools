@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.3.0
+
+wasm_tools can now be the core of a host like Wassette. Components you install
+stay installed across restarts, you can change what each one may reach while
+it runs, and MCP clients can load and grant components with Wassette's own
+tools, never past the limits you set.
+
+- **New: install components into a registry.** An installed component has an
+  id that prefixes its tools, so two components never clash. A store keeps it
+  with what it was granted, and the registry installs it again when it starts.
+  A store that keeps them in a directory comes with the library, and you can
+  write your own. A component can come from a file, from bytes, or from a URL
+  or an OCI registry through a fetcher you provide.
+- **New: change what a component may reach while it runs.** Grant or take back
+  a directory, a variable, a configuration value, a host or its limits. The
+  next call has the change; a call already running keeps what it started with.
+- **New: a ceiling for grants.** Give a registry the most any grant may reach,
+  and a grant past it is refused. A directory path that climbs out of an
+  allowed directory is never inside it.
+- **New: install a list of components at once**, as a host does from its own
+  list at start.
+- **New: snapshots.** A component can be started once, and each call reuses
+  that started state instead of starting it again. Calls become six to eight
+  times faster for Go and TinyGo components, faster for JavaScript, and a sixth
+  faster for Python. It changes little for components that already answer in
+  under a millisecond, and it is off by default.
+- **New: Wassette's management tools over MCP.** An MCP client can load
+  components, list them, read their policy, and grant or revoke permissions,
+  with the same twelve tools Wassette offers, so a client written for Wassette
+  works unchanged. They are off until you turn them on, and they need a ceiling
+  and a list of the sources a client may load from. A variable's value comes
+  from your application, never from the client or from the server's own
+  environment.
+- **New: an example host** that puts these together and acts as its own MCP
+  client.
+- **Changed: a call's process starts with a larger heap**, 256 KiB instead of
+  128 KiB. A call that passes a small record had become about 20% slower with
+  erlang_wasm 0.17 and is now faster than before it, at the price of a few percent
+  of throughput when many calls run at once. You can set the old value for a
+  component.
+- **Benchmarks measured again on erlang_wasm 0.18.1.**
+
+Requires Erlang/OTP 29 and erlang_wasm 0.18.1, which fixes restoring a snapshot
+of a Python component. A project that stays on erlang_wasm 0.17 stays on
+wasm_tools 0.2.0.
+
 ## 0.2.0
 
 wasm_tools now runs on erlang_wasm 0.17, which lets it run components built

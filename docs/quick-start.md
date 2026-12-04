@@ -7,7 +7,7 @@ deeper into each step.
 ## 1. Add the dependency
 
 ```erlang
-{deps, [{wasm_tools, "~> 0.2.0", {pkg, erlang_wasm_tools}}]}.
+{deps, [{wasm_tools, "~> 0.3.0", {pkg, erlang_wasm_tools}}]}.
 ```
 
 Start it with your application, or in a shell:

@@ -60,13 +60,13 @@ wasm_tools runs on [erlang_wasm]: no native runtime, no port, no NIF.
 rebar3:
 
 ```erlang
-{deps, [{wasm_tools, "~> 0.2.0", {pkg, erlang_wasm_tools}}]}.
+{deps, [{wasm_tools, "~> 0.3.0", {pkg, erlang_wasm_tools}}]}.
 ```
 
 Mix:
 
 ```elixir
-{:wasm_tools, "~> 0.2.0", hex: :erlang_wasm_tools}
+{:wasm_tools, "~> 0.3.0", hex: :erlang_wasm_tools}
 ```
 
 wasm_tools needs Erlang/OTP 29 or later. Add `barrel_mcp` (4.9 or later) as

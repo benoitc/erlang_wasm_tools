@@ -12,7 +12,7 @@ wasm_tools does not depend on barrel_mcp: add it yourself, 4.9 or later, and
 start it with your application.
 
 ```erlang
-{deps, [{wasm_tools, "~> 0.2.0", {pkg, erlang_wasm_tools}},
+{deps, [{wasm_tools, "~> 0.3.0", {pkg, erlang_wasm_tools}},
         {barrel_mcp, "~> 4.9"}]}.
 ```
 

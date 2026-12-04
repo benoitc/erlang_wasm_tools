@@ -433,8 +433,8 @@ barrel_mcp, released as 4.9.0 before the MCP phase:
   the package requires erlang_wasm alone. `wasm_tools_mcp` makes only remote
   calls (no include, no behaviour), so it compiles without barrel_mcp; xref and
   dialyzer see it through the test profile.
-- Users: rebar3 `{wasm_tools, "~> 0.2.0", {pkg, erlang_wasm_tools}}`, plus `barrel_mcp`
-  for MCP; mix `{:wasm_tools, "~> 0.2.0", hex: :erlang_wasm_tools}`.
+- Users: rebar3 `{wasm_tools, "~> 0.3.0", {pkg, erlang_wasm_tools}}`, plus `barrel_mcp`
+  for MCP; mix `{:wasm_tools, "~> 0.3.0", hex: :erlang_wasm_tools}`.
 - OTP 29 or later (erlang_wasm's minimum). License Apache-2.0, like erlang_wasm.
 
 ## 12. Project structure
