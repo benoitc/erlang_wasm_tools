@@ -20,8 +20,11 @@ your code (Erlang, Elixir)        MCP clients
 
 wasm_tools uses only erlang_wasm's supported API: `wasm_component` (`describe/1`,
 `prepare/1`, `hold/1`, `check/2`, `instantiate/3`, `call/4`, `destroy/2`,
-`import_fun/2`), `wasi_preview2:command/1`, `wasm_limits`. Decoding, the
-Canonical ABI, WASI and limits stay there; a gap there is fixed there.
+`import_fun/2`), `wasi_preview2` (`command/1`, `close_resource/1`) and
+`wasm_limits`. Snapshots add `wasm_component:snapshot/2`, `restore/3`,
+`acquire/1` and `release/1`, with `wasi_preview2:snapshot_hooks/0` and
+`host_remake/1`. Decoding, the Canonical ABI, WASI, limits and images stay
+there; a gap there is fixed there.
 
 ## Where things are
 
@@ -86,7 +89,7 @@ taken, `bench/scripts/` holds the measurements no suite runs, and
 
 | process | started by | lives |
 | --- | --- | --- |
-| holder | `load/2`, `add/3` | until `unload/1`, its owner's exit, or the registry removing the component |
+| holder | `load/2`, `add/3`, `install/3` | until `unload/1`, its owner's exit, or the registry removing the component; it also keeps the snapshot image, when there is one |
 | registry | `start_link/1` | as long as you supervise it |
 | watchdog | each call | the call |
 | runner | the watchdog | the call |
@@ -104,7 +107,9 @@ Nothing starts with the application: `wasm_tools.app.src` has no `mod`.
 3. The caller spawns the watchdog, which spawns the runner with
    `min_heap_size` and `max_heap_size`.
 4. The runner builds the WASI imports and the host wrappers for this call,
-   instantiates the prepared component, calls, destroys, and replies to the
+   instantiates the prepared component (or restores its image, when it was
+   loaded with `snapshot => true`, and instantiates if the restore fails:
+   `instance/4` in `wasm_tools_call`), calls, destroys, and replies to the
    caller's alias.
 5. The watchdog waits for the runner, the deadline, a cancel, the caller's or
    the registry's death; it kills the runner when it must, says why, and checks
@@ -113,6 +118,27 @@ Nothing starts with the application: `wasm_tools.app.src` has no `mod`.
 An MCP call is the same, started by the handler of `wasm_tools_mcp` in
 barrel_mcp's process for the request, which converts JSON on both sides and watches for
 barrel_mcp's cancel.
+
+## The path of an install, and of a grant
+
+An install has a slow half and a quick one, so that a download or a compile
+never holds the registry up:
+
+```text
+caller (wasm_tools_install)                 registry (wasm_tools_installed)
+  id, bytes (file, binary, or the fetcher)
+  load: decode, compile, hold, capture  ──>  ceiling, store put, add the tools
+                                             under the id, observer event
+```
+
+A grant, a revoke or a reset happens in the registry alone: the new
+capabilities are checked against the ceiling, a new policy is made on the same
+holder (and a new image captured, with a snapshot), the store keeps it, and
+`swap/4` puts the new component into every tool at once. Nothing is decoded or
+compiled again, and a call already checked out keeps the component it has.
+
+At start, a registry with a store does the same for each stored component in
+`init/1` (`restore/2` in `wasm_tools_installed`).
 
 ## If you want to...
 
@@ -126,7 +152,10 @@ barrel_mcp's cancel.
 | a JSON form | `s`, `n` and `j` in `wasm_tools_json` | both JSON suites |
 | tool naming | `tool_name` and `select` in `wasm_tools_component` | `wasm_tools_SUITE`, `wasm_tools_registry_SUITE` |
 | what MCP clients see | `tool_opts` and `reply` in `wasm_tools_mcp` | `wasm_tools_mcp_SUITE` |
-| a management tool | `definition` and `run` in `wasm_tools_manage` | `wasm_tools_manage_SUITE` |
+| a management tool | `definition` and `run` in `wasm_tools_manage` | `wasm_tools_manage_SUITE`, which also checks Wassette's schemas |
+| where installed components are kept | a module implementing `wasm_tools_store`, with `wasm_tools_store_dir` as the model | a copy of `store_brings_them_back` in `wasm_tools_install_SUITE` with your store |
+| where components come from | a module implementing `wasm_tools_fetch`; the library ships none | `fetcher` in `wasm_tools_install_SUITE`, whose suite is a fake fetcher |
+| how a grant is applied | `change_policy` in `wasm_tools_installed`, `with_policy` in `wasm_tools_component` | `wasm_tools_install_SUITE`, `wasm_tools_snapshot_SUITE` for images |
 | a test component | `test/fixtures/component/<name>/`, then `scripts/build-fixtures.sh` | the suite using it |
 
 Then update the page that describes it; `wasm_tools_docs_SUITE` checks the Erlang

@@ -64,16 +64,18 @@ Erlang / Elixir code            MCP clients
         |                           |
         |                       barrel_mcp
         |                           |
-        |                    wasm_tools_mcp   (adapter, no process of its own)
+        |                    wasm_tools_mcp   (adapter and management tools, no process)
         |                           |
-        +-------- wasm_tools -------+         (load, call, registry, policy, JSON)
+        +-------- wasm_tools -------+         (load, call, registry, installs, grants,
+                      |                        policy, JSON)
                       |
                  erlang_wasm                  (decode, describe, check, WASI, limits)
 ```
 
 - `wasm_tools` is a library application: no `mod`, no supervisor, nothing at boot.
   Processes exist only where something must be owned or killed: one holder per loaded
-  component, a registry you start, and a runner plus a watchdog per call.
+  component (which also keeps its snapshot image, when it has one), a registry you
+  start, and a runner plus a watchdog per call.
 - WebAssembly work stays in erlang_wasm (decode, describe, argument checks, WASI,
   limits). wasm_tools owns naming, lifecycle, policy, JSON and MCP mapping.
 - MCP is one consumer of the same `call` path; the native API knows nothing about it.
@@ -99,6 +101,8 @@ Main decisions:
    runner's heap limit before it is converted.
 3. **Registries are optional gen_servers you supervise.** They hold named tools, their
    holders, admission (`max_concurrency`) and counters. No global or default registry.
+   Since 0.3 a registry also keeps the components installed into it, with a store and
+   their grants (section 13); that half is `wasm_tools_installed`, in the same state.
 4. **Types come from the component.** The application never writes descriptors for a
    component, and host interfaces take their types from its import declarations.
 5. **One error shape**: maps `#{class, kind, msg, ctx}` as `wasm_error` uses, with
@@ -106,12 +110,13 @@ Main decisions:
 
 | class | kinds | meaning |
 | --- | --- | --- |
-| `invalid` | `not_a_component`, `malformed`, `too_large`, `unsupported_type`, `name_conflict` | the component cannot be used as asked |
-| `link` | `missing_import`, `unknown_tool`, `unloaded` | something it needs is absent |
+| `invalid` | `not_a_component`, `malformed`, `too_large`, `unsupported_type`, `name_conflict`; since 0.3 `bad_id`, `no_tools`, `beyond_ceiling`, `bad_grant`, `no_fetcher`, `fetch_failed` | the component cannot be used as asked |
+| `link` | `missing_import`, `unknown_tool`, `unloaded`, `unknown_component` | something it needs is absent |
 | `argument` | `bad_argument` with `path`, `expected`, `value` | the input does not fit the type |
 | `trap` | erlang_wasm trap kinds, `host_error` | the guest or a host function failed |
 | `exhaustion` | `out_of_fuel`, `memory_limit`, `heap_limit`, `host_call_limit`, `call_stack_exhausted`, `result_too_large` | a limit was reached |
-| `timeout`, `cancelled`, `overloaded` | `deadline`; `cancel`, `caller_down`, `registry_down`; `max_concurrency` | lifecycle |
+| `timeout`, `cancelled`, `overloaded` | `deadline`; `cancel`, `caller_down`, `registry_down`; `max_concurrency`, `load_rate_exceeded` | lifecycle |
+| `store` | `store_failed` | a registry's store could not keep or read an installed component (0.3) |
 
 ## 4. Public API
 
@@ -167,13 +172,31 @@ handle(<<"get">>, [Key], #{context := #{tenant := T}}) -> my_store:get(T, Key).
 %% MCP: explicit, owned by the registry, same execution path
 {ok, Exposed} = wasm_tools_mcp:register(Reg, #{tools => [<<"calculator_add">>]}),
 ok = wasm_tools_mcp:unregister(Exposed).
+
+%% A host (0.3): installed components that survive a restart, grants bounded by a ceiling
+{ok, Host} = wasm_tools:start_link(#{store => {wasm_tools_store_dir, #{dir => Dir}},
+                                     fetch => my_oci_fetcher,
+                                     ceiling => #{env => [<<"API_KEY">>],
+                                                  http => [<<"*.example.org">>]}}),
+{ok, #{id := <<"time">>, tools := Names}} =
+    wasm_tools:install(Host, {file, "time.wasm"}, #{snapshot => true}),
+{ok, _Policy} = wasm_tools:grant(Host, <<"time">>, {http, <<"api.example.org">>}),
+{ok, #{installed := Ids}} =
+    wasm_tools:provision(Host, [#{source => {oci, Ref}, sha256 => Hex}], #{}),
+
+%% ... and Wassette's management tools for MCP clients, off unless registered
+{ok, Mgmt} = wasm_tools_mcp:register_management(
+               Host, #{sources => [<<"oci://ghcr.io/microsoft/*">>],
+                       env => fun(_Id, Name) -> my_secrets:get(Name) end}).
 ```
 
 Functions in `wasm_tools`: `inspect/1`, `load/1,2`, `unload/1`, `call/3,4`,
 `start_call/4`, `await/2`, `cancel/1`, `describe/2`, `schema/2`, `list/1`, `check/3`,
 `start_link/1`, `child_spec/1`, `add/3`, `remove/2,3`, `stats/1`, and `authorize/2`, what
 a component's `http` grant decides for a request (made public on 2026-11-30, so the
-security guide names no internal module). JSON conversion is in
+security guide names no internal module). 0.3 added `install/3`, `uninstall/2`,
+`components/1`, `component/2`, `grant/3`, `revoke/3`, `reset/2`, `policy/2` and
+`provision/3`, and the `wasm_tools_store` and `wasm_tools_fetch` behaviours. JSON conversion is in
 `wasm_tools_json` (`args/2`, `value/2`, `schema/1`), so the native path never touches JSON.
 Host handlers implement `wasm_tools_host` (`handle(Func :: binary(), Args, Ctx)`) or are
 a fun of the same arity; Ctx carries `context`, `tool` and `deadline`. WIT names never
@@ -240,13 +263,15 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   resolves imports against WASI and the given host interfaces (a missing one fails the
   load, not the first call) and starts the holder.
 - **Call**: argument check (E2), runner and watchdog as in decision 2, instantiate with
-  the WASI imports and host wrappers built from the policy and the call `context`, call,
-  destroy, reply. The watchdog tells the caller why a runner died (deadline, heap limit,
+  the WASI imports and host wrappers built from the policy and the call `context` (or,
+  for a component loaded with `snapshot => true`, restore its image), call, destroy,
+  reply. The watchdog tells the caller why a runner died (deadline, heap limit,
   owner gone).
 - **Cost**: two spawns (a few microseconds) on top of instantiate and call (a WASI 0.2
   component cold run was about 810 us on erlang_wasm 0.14.0, when this was written).
-  [Benchmarks](benchmarks.md) measures it against direct erlang_wasm use; pooling or
-  snapshots only if the numbers ask for it.
+  [Benchmarks](benchmarks.md) measures it against direct erlang_wasm use. Snapshots
+  came in 0.3, off by default, for components whose start the numbers showed costly
+  (section 13); no pool.
 - **Admission**: a registry call checks out the tool from the registry process (one
   message), which counts active calls against `max_concurrency` and refuses with
   `class := overloaded`; the slot is released when the runner ends or its caller dies.
@@ -258,6 +283,10 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   finish within their deadline. `remove/3` with `#{kill => true}` kills them.
 - **Shutdown**: when a registry stops, its watchdogs kill their runners, and barrel_mcp
   drops the tools it owned (B1).
+- **Installed components (0.3)**: an install, uninstall or grant is one registry call,
+  so calls see the component before it or after it, never half of it. A grant or a
+  replace changes what the next call checks out; a running call keeps its own. A
+  registry with a store installs its components again in `init/1`.
 
 ## 7. Security and capabilities
 
@@ -280,8 +309,10 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
   every Python component need a network grant just to load. erlang_wasm already links
   the filesystem and HTTP this way.
 - The application is the only authority in 0.1: capabilities come from its `load` options;
-  metadata, guest docs and call options never grant anything. A registry ceiling arrives
-  with management tools, when a third party can ask for capabilities.
+  metadata, guest docs and call options never grant anything. Since 0.3 a registry's
+  ceiling bounds grants that come from elsewhere: the MCP management tools need one, a
+  client names a variable but its value comes from the host's `env` fun, and a host
+  directory with a `..` segment is never inside the ceiling.
 - Size caps on component bytes, arguments and results.
 - Host functions exist only where the application wrote them, for the interfaces it named;
   they run in the runner and stop with it. Work they hand to other processes can finish
@@ -314,6 +345,11 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
 - barrel_mcp checks `visible/4` on tools/call as on tools/list (B3), so the handler does
   not check again. Tenants are separated by listener, `visible/4` and namespaces until
   scoped tool sets exist (B4).
+- Management tools (0.3, `wasm_tools_manage`): Wassette's twelve built-in tools, with
+  its names, input schemas and JSON answers, so its clients work unchanged. Off until
+  `register_management/2`, which needs a ceiling and a list of sources; owned by the
+  registry. `load-component` takes only a source that matches the list, with no `.` or
+  `..` segment, and exposes the new tools in the same scope.
 - B1 and B5 landed, so the adapter has no process of its own. Without them, the fallback
   was a small lazily started process that owns the dispatch table, monitors owners and
   checks names before registering.
@@ -412,28 +448,35 @@ erlang_wasm_tools/
   src/wasm_tools_policy.erl     capabilities and limits to erlang_wasm options
   src/wasm_tools_host.erl       behaviour and import wrappers
   src/wasm_tools_registry.erl   gen_server: names, holders, admission, counters, observer
+  src/wasm_tools_installed.erl  installed components in the registry's state (0.3)
+  src/wasm_tools_install.erl    an install's slow half, ids, provisioning (0.3)
+  src/wasm_tools_grant.erl      grants, revokes and the ceiling (0.3)
+  src/wasm_tools_store.erl      store behaviour, and wasm_tools_store_dir (0.3)
+  src/wasm_tools_fetch.erl      fetcher behaviour for URLs and OCI references (0.3)
   src/wasm_tools_json.erl       JSON Schema and JSON to native and back
   src/wasm_tools_mcp.erl        barrel_mcp adapter
-  test/                         suites and fixtures (Rust sources, WIT, built .wasm)
-  examples/                     calculator, data_transform, http_client, custom_host, mcp, elixir
+  src/wasm_tools_manage.erl     MCP management tools (0.3)
+  test/                         suites and fixtures (Rust and Go sources, WIT, built .wasm)
+  examples/                     calculator, data_transform, http_client, custom_host, mcp,
+                                a Wassette-like host, elixir
+  bench/                        measurement scripts and the raw output of each run
   docs/                         guides (ex_doc extras; doc/ is the generated site)
 ```
 
-No `wasm_tools_app` or `wasm_tools_sup`. Estimate: about 2,000 lines in wasm_tools,
-about 700 in erlang_wasm, about 200 in barrel_mcp, tests excluded.
+No `wasm_tools_app` or `wasm_tools_sup`. Estimated at about 2,000 lines for 0.1; 0.1.0
+had about 3,300, and 0.3.0 has about 5,200, tests excluded.
 
 ## 13. After 0.1
 
 How 0.1.0 was planned and built, in phases, is in
-[the proposal as written](history/2026-11-29-proposal.md). Left for later, not 0.1: snapshots for
-components with heavy initialisation; stateful tools on `wasm_actor`; scripts and core
-modules with an explicit descriptor interface (same schema and codec); async and stream
-exports; a bounded call queue; a JSON manifest; OCI and remote loaders; a
-progress host interface; management tools over MCP with a registry ceiling (off by
-default, behind a scope); the compiled tier. Snapshots no longer wait on the runtime:
-erlang_wasm 0.17.0 captures a component and keeps its image across a restart.
+[the proposal as written](history/2026-11-29-proposal.md). Left out of 0.1, and still
+later: stateful tools on `wasm_actor`; scripts and core modules with an explicit
+descriptor interface (same schema and codec); async and stream exports; a bounded call
+queue; a JSON manifest; a progress host interface; the compiled tier. Snapshots, OCI and
+remote sources (through a fetcher the host gives) and management tools over MCP, also
+left out of 0.1, came in 0.3.
 
-What a host needs came next, for 0.3 (`docs/install.md`):
+What a host needs came next, for 0.3 ([Install components](install.md)):
 
 - **Installed components.** An install has an id that prefixes its tools, so two
   components never collide, where Wassette only finds a duplicate name when it is
@@ -462,6 +505,16 @@ What a host needs came next, for 0.3 (`docs/install.md`):
   ([Benchmarks](benchmarks.md)). It stays off by default. Python needs
   erlang_wasm 0.18.1: before, a restore copied a table for each reference
   between cores, and a Python component restored slower than it started.
+- **Provisioning.** `provision/3` installs a list, as a host does from its own
+  manifest at start; it takes plain data, so hornbeam can read Wassette's
+  `manifest.yaml` and `policy.yaml` into it.
+- **Management tools over MCP.** Wassette's twelve tools, off unless registered,
+  bounded by the ceiling and a list of sources (section 8). Wassette reads a granted
+  variable from the server's own environment; here the host's `env` fun gives the
+  value, so a client cannot reach the server's secrets.
+- **One module per concern of the registry.** Installed components live in the
+  registry's state but in `wasm_tools_installed`, which changes the tool table only
+  through three functions of the registry, so each half reads on its own.
 
 ## 14. Testing strategy
 
@@ -495,6 +548,7 @@ in your supervision tree; Elixir; expose through MCP; capabilities and security;
 interfaces; lifecycle and ownership; observability; JSON mapping reference; when to use
 wasm_tools instead of erlang_wasm directly; architecture and a map of where things are;
 CONTRIBUTING; [Features](features.md) with the tested toolchains and the support matrix.
+0.3 added [Install components](install.md) and the management section of [MCP](mcp.md).
 
 ## Verification
 

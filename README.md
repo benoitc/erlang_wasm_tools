@@ -29,6 +29,9 @@
   the directories, variables, configuration values and hosts you grant it.
 - **MCP when you want it**: the same tools can be exposed to AI agents through
   [barrel_mcp], with no MCP code in the component.
+- **A host when you need one**: install components that come back after a
+  restart, grant them more while they run, never past a ceiling you set, and let
+  MCP clients load and grant them with Wassette's own tools.
 
 ## Architecture
 
@@ -136,7 +139,10 @@ Use `wasm_tools` when you want to:
 - give a component functions of your application (host interfaces);
 - manage many components together, bound how many calls run at once, and count
   them;
-- expose components to MCP clients.
+- expose components to MCP clients;
+- keep a set of installed components that survives a restart, and change what
+  each may reach while it runs;
+- let MCP clients load components and grant them, as with Wassette.
 
 Use erlang_wasm's `wasm_component` directly when you need the instance itself:
 resources that live across calls, streams, or control over instantiation.
@@ -153,7 +159,7 @@ resources that live across calls, streams, or control over instantiation.
 | decide what a component may reach | [Capabilities and security](docs/capabilities.md) |
 | give it functions of your application | [Host interfaces](docs/host-interfaces.md) |
 | know who owns what, and what stops when | [Lifecycle](docs/lifecycle.md) |
-| expose tools to AI agents | [MCP] |
+| expose tools to AI agents, and let them load components | [MCP] |
 | use it from Elixir | [Elixir](docs/elixir.md) |
 | watch it in production | [Observability](docs/observability.md) |
 | send and receive JSON | [JSON mapping](docs/json.md) |
