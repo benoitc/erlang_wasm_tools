@@ -11,11 +11,11 @@ checkout needs the network the first time; the case is skipped without `mix`.
 -include_lib("common_test/include/ct.hrl").
 
 -export([all/0, init_per_testcase/2, end_per_testcase/2]).
--export([calculator/1, data_transform/1, http_client/1, custom_host/1, mcp_server/1,
+-export([calculator/1, data_transform/1, http_client/1, custom_host/1, mcp_server/1, host/1,
          elixir/1]).
 
 all() ->
-    [calculator, data_transform, http_client, custom_host, mcp_server, elixir].
+    [calculator, data_transform, http_client, custom_host, mcp_server, host, elixir].
 
 %% Common Test runs each case in its log directory: the examples name their
 %% components from the root of the repository. Each example loads its
@@ -38,6 +38,11 @@ custom_host(_) -> ok = example_custom_host:run().
 
 mcp_server(_) ->
     ok = example_mcp_server:run(),
+    _ = application:stop(barrel_mcp),
+    ok.
+
+host(_) ->
+    ok = example_host:run(),
     _ = application:stop(barrel_mcp),
     ok.
 

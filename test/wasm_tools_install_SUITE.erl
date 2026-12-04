@@ -235,6 +235,9 @@ ceiling(Config) ->
               {http, <<"*.org">>},
               {filesystem, <<"/d">>, filename:join(Dir, "data"), read_write},
               {filesystem, <<"/d">>, "/tmp", read_only},
+              %% Inside the ceiling by its segments, outside once resolved.
+              {filesystem, <<"/d">>, Dir ++ "/data/../../..", read_only},
+              {filesystem, <<"/d">>, list_to_binary(Dir ++ "/../x"), read_only},
               {network, #{connect => []}},
               {limits, #{timeout => 5000}},
               {limits, trusted}],
