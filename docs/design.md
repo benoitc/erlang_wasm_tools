@@ -293,8 +293,9 @@ MCP structured output is always `{"result": V}`, since MCP requires an object.
 - Defaults are `wasm_limits:untrusted/0` (fuel 10M, timeout 1000 ms, 16 MiB, depth 256,
   10k host calls). Finite fuel keeps the interpreter; the compiled tier comes later with
   the deadline as its bound. wasm_tools adds one limit of its own, `min_heap_words`
-  (16384 words by default): the heap a call's process starts with, which measured as
-  most of the cost of a fresh process ([Benchmarks](benchmarks.md)).
+  (32768 words by default since 0.3.0, 16384 before): the heap a call's process
+  starts with, which measured as most of the cost of a fresh process
+  ([Benchmarks](benchmarks.md)).
 - Nothing is granted unless named: `filesystem` mounts (read-only unless `read_write`);
   `env` values given explicitly, never the node's; `network`, an erlang_wasm grant passed
   through for wasi:sockets; `http`, a host-name allow-list (exact or `*.` suffix) on its
