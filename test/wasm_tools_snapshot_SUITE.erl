@@ -29,13 +29,17 @@ init_per_suite(Config) ->
 end_per_suite(_Config) ->
     ok.
 
-%% A component loaded with a snapshot hands its calls an image to restore.
-%% Fail-first: the option was ignored, and no tool carried an image.
+%% A component loaded with a snapshot hands its calls an image to restore, and
+%% the image is still held once the registry has the component. Fail-first:
+%% the option was ignored, and no tool carried an image; then the registry's
+%% holder never held the image, which went with the holder of the install, so
+%% every call fell back to a fresh instance.
 calls_restore_an_image(_) ->
     {ok, Reg} = wasm_tools:start_link(#{}),
     {ok, _} = install(Reg, "calculator", #{snapshot => true}),
     {ok, #{image := _, snapshot_key := _} = Tool, Opts} =
         wasm_tools_registry:checkout(Reg, <<"calculator_add">>),
+    ok = restores(Tool),
     {ok, 42} = wasm_tools_call:call(Tool, #{<<"a">> => 20, <<"b">> => 22}, Opts),
     {ok, #{snapshot := true}} = wasm_tools:component(Reg, <<"calculator">>),
     stop(Reg).
@@ -97,6 +101,7 @@ a_grant_captures_again(_) ->
         wasm_tools_registry:checkout(Reg, <<"env_env">>),
     ?assertNotEqual(Before, After),
     ?assertEqual(wasm_tools_policy:snapshot_key(Policy), After),
+    ok = restores(Tool),
     {ok, [{<<"A">>, <<"1">>}]} = wasm_tools_call:call(Tool, #{}, Opts),
     stop(Reg).
 
@@ -107,7 +112,8 @@ comes_back_from_the_store(Config) ->
     {ok, _} = install(Reg, "calculator", #{snapshot => true}),
     stop(Reg),
     {ok, Reg2} = wasm_tools:start_link(#{store => Store}),
-    {ok, #{image := _}, _} = wasm_tools_registry:checkout(Reg2, <<"calculator_add">>),
+    {ok, #{image := _} = Tool, _} = wasm_tools_registry:checkout(Reg2, <<"calculator_add">>),
+    ok = restores(Tool),
     {ok, 42} = wasm_tools:call(Reg2, <<"calculator_add">>, #{<<"a">> => 20, <<"b">> => 22}),
     stop(Reg2).
 
@@ -139,6 +145,17 @@ transform_cases() ->
 
 fixture(Name) ->
     {file, wasm_tools_test:fixture(Name)}.
+
+%% The tool's image restores as a call restores it. A call that cannot restore
+%% falls back to a fresh instance and answers the same, so only this shows that
+%% the image is still held.
+restores(#{image := Image, snapshot_key := Key, policy := Policy}) ->
+    Opts = wasm_tools_policy:instance_opts(Policy),
+    {ok, Inst} = wasm_component:restore(
+                   Image, wasm_tools_policy:wasi_imports(Policy),
+                   Opts#{compatibility_key => Key,
+                         host_remake => wasm_tools_policy:host_remake(Policy)}),
+    wasm_component:destroy(Inst).
 
 install(Reg, Fixture, Opts) ->
     install(Reg, Fixture, Opts, 20).
