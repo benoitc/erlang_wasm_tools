@@ -32,7 +32,8 @@ Canonical ABI, WASI and limits stay there; a gap there is fixed there.
 | `wasm_tools_policy` | capabilities and limits, checked at load, turned into erlang_wasm's options at each call; the `http` host rules |
 | `wasm_tools_host` | host interfaces: checking handlers, wrapping them with the component's own import types |
 | `wasm_tools_call` | one call: argument check, the watchdog and the runner, deadline, cancel, observer events, error classes |
-| `wasm_tools_registry` | a registry: names, holders, checkout and admission, counters, MCP ownership; installed components, their store, and grants swapped in |
+| `wasm_tools_registry` | a registry process and its tool table: names, holders, checkout and admission, counters, MCP ownership |
+| `wasm_tools_installed` | the registry's installed components, in its state: committing an install, the store, grants swapped in, restoring at start |
 | `wasm_tools_install` | an install in the caller's process: the bytes (a file, a binary, or the fetcher), the id, the load; provisioning |
 | `wasm_tools_grant` | grants, revokes and the ceiling, on capabilities as you write them |
 | `wasm_tools_store`, `wasm_tools_store_dir` | where installed components are kept (the behaviour), and a directory that keeps them |
@@ -118,7 +119,7 @@ barrel_mcp's cancel.
 | change | start in | prove it in |
 | --- | --- | --- |
 | a capability | `wasi_opts` in `wasm_tools_policy`; for one that serves an interface, `provider` in `wasm_tools_component` too, so that `inspect/1` names it; and its grant, revoke and ceiling in `wasm_tools_grant` | `wasm_tools_policy_SUITE`, with a real component, `wasm_tools_SUITE` for `inspect/1`, `wasm_tools_install_SUITE` for grants |
-| what an install keeps, or where | `meta` in `wasm_tools_install`, `restore` in `wasm_tools_registry`, a `wasm_tools_store` module | `wasm_tools_install_SUITE` |
+| what an install keeps, or where | `meta` in `wasm_tools_install`, `restore_one` in `wasm_tools_installed`, a `wasm_tools_store` module | `wasm_tools_install_SUITE` |
 | a limit | `limits_of` and `clamp` in `wasm_tools_policy` | `wasm_tools_policy_SUITE`, `wasm_tools_call_SUITE` |
 | how a call ends | `watch` in `wasm_tools_call` | `wasm_tools_call_SUITE` |
 | an error class | `normalize` in `wasm_tools_call`, `invalid` in `wasm_tools_component` | the suite that produces it |
