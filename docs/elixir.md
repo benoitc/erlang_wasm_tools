@@ -8,7 +8,7 @@ project that runs every line below.
 
 ```elixir
 defp deps do
-  [{:wasm_tools, "~> 0.2.0", hex: :erlang_wasm_tools}]
+  [{:wasm_tools, "~> 0.3.0", hex: :erlang_wasm_tools}]
 end
 ```
 
