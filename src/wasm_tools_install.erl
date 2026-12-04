@@ -9,8 +9,8 @@ An install has two halves. This module does the slow one in the process that
 calls it: get the bytes (a file, a binary, or the registry's fetcher for a URL
 or an OCI reference), name the component, and load it, which decodes and
 compiles it. The registry then does the quick one in its own process
-(`wasm_tools_registry`): check the ceiling, store the component, and add its
-tools under its id. A download or a compile never holds the registry up.
+(`wasm_tools_installed`): check the ceiling, store the component, and add
+its tools under its id. A download or a compile never holds the registry up.
 
 A component's id names its tools (`Id_tool`) and its files in a store. It is
 the `id` option, or it is made from the source as Wassette makes it, then

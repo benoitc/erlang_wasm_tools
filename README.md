@@ -179,7 +179,8 @@ the supported API:
 | `wasm_tools_fetch` | install from a URL or an OCI registry with a fetcher of your own (the behaviour) |
 
 `wasm_tools_component`, `wasm_tools_call`, `wasm_tools_policy`,
-`wasm_tools_registry`, `wasm_tools_install`, `wasm_tools_grant` and `wasm_tools_manage` are
+`wasm_tools_registry`, `wasm_tools_installed`, `wasm_tools_install`, `wasm_tools_grant` and
+`wasm_tools_manage` are
 internal, and so is any function without documentation. Their pages explain options the API takes, such as the
 capabilities and limits in `wasm_tools_policy`, but do not call them: they can
 change in any release.
