@@ -1,0 +1,8 @@
+== start load { 1.82 2.45 2.32 }
+=WARNING REPORT==== 4-Dec-2026::00:38:37.817344 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+erlang_wasm 0.18.1, OTP 29
+size 1939497 bytes
+snapshot false: load 152160 us, first call 103873 us, next 50: median 94538 us, p90 95002 us
+snapshot true: load 231487 us, first call 10602 us, next 50: median 10045 us, p90 10142 us
+== end load { 2.07 2.49 2.34 }; other erlang now:        0

@@ -458,7 +458,7 @@ What a host needs came next, for 0.3 (`docs/install.md`):
   version for little. A component with a host interface is not
   captured, as its host functions are built per call with that call's context.
   Measured, it pays for Go, TinyGo with its scheduler, JavaScript and Python,
-  and changes nothing for components that start in microseconds
+  and changes little for components that answer in a fraction of a millisecond
   ([Benchmarks](benchmarks.md)). It stays off by default. Python needs
   erlang_wasm 0.18.1: before, a restore copied a table for each reference
   between cores, and a Python component restored slower than it started.

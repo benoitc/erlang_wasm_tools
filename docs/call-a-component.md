@@ -144,10 +144,10 @@ wasm_tools:call(Go, <<"area">>, #{<<"s">> => {<<"rect">>, {3.0, 4.0}},
 - Limits, deadlines and capabilities apply as without an image. A grant takes
   a new image, since one is valid only under the policy it was taken with.
 - Use it for Go, TinyGo with its scheduler, JavaScript and Python
-  components: a call took a tenth of the time for Go, a sixth for TinyGo, a
-  little over half for JavaScript, and a sixth less for Python. A component
-  that starts in microseconds gains nothing. [Benchmarks](benchmarks.md) has
-  the figures.
+  components: a call took an eighth of the time for Go, a sixth for TinyGo,
+  three fifths for JavaScript, and a sixth less for Python. A component that
+  answers in a fraction of a millisecond gains little or nothing.
+  [Benchmarks](benchmarks.md) has the figures.
 - A component that imports a host interface cannot be captured in this release:
   `load/2` answers `kind := not_snapshottable`.
 

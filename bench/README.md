@@ -13,7 +13,8 @@ a change; to use wasm_tools you do not.
 | `results/<date>-<machine>/` | the raw output of each run: what ran, its output, and the load averages (1, 5 and 15 minutes) at its start and end |
 | `scripts/measure.sh` | runs one measurement from the repository and keeps its output, with the load averages, in `results` |
 | `scripts/toolchains.sh` | the toolchain rows, one run at a time, each after the machine has been quiet for 30 s |
-| `scripts/snapshots.sh`, `scripts/probe_snapshot.erl` | a call with and without `snapshot => true`, for each toolchain's calculator, three times |
+| `scripts/snapshots.sh`, `scripts/probe_snapshot.erl` | a call with and without `snapshot => true`, for each toolchain's calculator, three times; the two loads side by side and warmed up, since the first 200 or so calls after a load cost more |
+| `scripts/versions.sh` | the same probe on two erlang_wasm releases, one after the other on one machine, to tell a change of release from a change of machine |
 | `scripts/heapfloor.erl`, `scripts/floortp.erl` | the heap floor tables |
 | `scripts/probe_tc.erl`, `scripts/probe_rust.erl`, `scripts/probe_fetch3.erl`, `scripts/probe_config.erl` | the toolchain rows: load, first call, and the calls after it; `probe_config` for a component that reads `wasi:config/store`, called with no `http` grant so its request is refused |
 
