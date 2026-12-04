@@ -490,9 +490,13 @@ holder(Prepared, Owner, Loader) ->
         ok ->
             Loader ! {self(), held},
             %% The loader sends the component once it is built; until then,
-            %% a request for it waits in the mailbox.
+            %% a request for it waits in the mailbox. A component that
+            %% `rehold/2' hands over already has an image: hold it here, as
+            %% the holder it came from lets go of it.
             receive
-                {component, C} -> hold(OwnerRef, C);
+                {component, C} ->
+                    ok = keep_image(#{}, C),
+                    hold(OwnerRef, C);
                 {stop, _From} -> ok;
                 {'DOWN', OwnerRef, process, _, _} -> ok
             end;
