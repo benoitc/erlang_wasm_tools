@@ -49,6 +49,58 @@ Meta = #{<<"add">> => #{title => <<"Add">>,
 A component registered directly needs a namespace, and its tools belong to the
 process that registers them.
 
+## Let clients load components and grant them
+
+Register the management tools when an MCP client should load components and
+change what they may reach, as a Wassette client does. They are Wassette's
+twelve built-in tools, with the same names, input schemas and JSON answers, so
+a client written for Wassette works unchanged. They are off until you register
+them, and they need a registry with a ceiling and a list of sources.
+
+```erlang
+{ok, Reg} = wasm_tools:start_link(#{name => my_host,
+                                    store => {wasm_tools_store_dir, #{dir => "/var/lib/my_host"}},
+                                    ceiling => #{env => [<<"API_KEY">>],
+                                                 http => [<<"*.example.org">>],
+                                                 filesystem => [{"/srv/data", read_only}]}}),
+{ok, _} = wasm_tools_mcp:register(Reg, #{}),
+Secrets = #{<<"API_KEY">> => <<"...">>},
+{ok, Mgmt} = wasm_tools_mcp:register_management(
+               Reg, #{sources => [<<"file:///srv/components/*">>,
+                                  <<"oci://ghcr.io/microsoft/*">>],
+                      env => fun(_Id, Name) -> maps:find(Name, Secrets) end}).
+```
+
+| tool | what it does here |
+| --- | --- |
+| `load-component` | installs the component at `path` (`file://`, `oci://` or `https://`, matching one of `sources`), replacing one with the same id, and exposes its tools |
+| `unload-component` | uninstalls it and takes its tools out of MCP |
+| `list-components` | the installed components, with their tools' schemas |
+| `search-components` | your `catalog`, ranked by the query |
+| `get-policy` | where a component came from and what it may reach, without the values of its variables |
+| `grant-storage-permission`, `grant-network-permission`, `grant-environment-variable-permission` | a mount, an `http` host, a variable, each within the ceiling |
+| the three `revoke-` tools, `reset-permission` | take them back |
+
+- **The ceiling bounds every grant.** A grant past it is a tool error with
+  `"kind": "beyond_ceiling"`, and nothing changes.
+- **Sources.** `load-component` refuses a path no pattern matches, and a path
+  with a `.` or `..` segment, `%` or `\`. A pattern is one URI, or a prefix
+  ending with `/*`. An `oci://` or `https://` path needs the registry's
+  [fetcher](install.md#install-from-a-url-or-an-oci-registry).
+- **Variables.** A client names a variable; its value comes from your `env`
+  fun, only for a name the ceiling allows. Without `env`, such a grant is
+  refused with `no_value`. Wassette reads the value from the process
+  environment.
+- **Tools of loaded components** are exposed in the same `scope`. Components
+  that come back from the store when the registry starts are exposed by
+  `register/2`, as above.
+- `tools` registers some of the twelve only; `catalog`, `load_opts` (options
+  for every install, such as `limits` or `snapshot`) and `timeout` are
+  optional. `wasm_tools_mcp:unregister(Mgmt)` takes them out of MCP.
+
+`examples/erlang/example_host.erl` puts such a host together and acts as its
+client.
+
 ## What clients see
 
 | MCP | comes from |

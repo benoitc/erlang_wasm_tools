@@ -49,7 +49,7 @@ the test suites.
 | MCP scopes per listener | supported (barrel_mcp's `scope`) |
 | MCP resources or prompts from a component | not supported |
 | MCP progress from a component | not supported |
-| managing components over MCP (load, grant) | not supported, on purpose |
+| managing components over MCP: Wassette's twelve tools (load, list, policy, grant, revoke) | supported, off unless registered; bounded by the registry's ceiling and a list of sources |
 
 ## Installed components
 

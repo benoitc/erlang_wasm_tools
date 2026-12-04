@@ -105,6 +105,10 @@ wasm_tools:grant(Bounded, <<"env">>, {env, <<"SECRET">>, <<"x">>}).
   component's limits leave out count at their `untrusted` value.
 - The registry keeps the components it restores within the ceiling too, so
   lowering it applies at the next start.
+- A host directory with a `..` segment is never inside the ceiling's
+  directories.
+- The [MCP management tools](mcp.md#let-clients-load-components-and-grant-them)
+  need a ceiling: it is what keeps a client's grants in bounds.
 
 ## Install from a URL or an OCI registry
 

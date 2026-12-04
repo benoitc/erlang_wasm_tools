@@ -174,12 +174,12 @@ the supported API:
 | `wasm_tools` | inspect, load and call components, manage registries, install components and change their grants, get schemas, check arguments, and ask what an `http` grant decides (`authorize/2`) |
 | `wasm_tools_host` | implement a host interface (the behaviour) |
 | `wasm_tools_json` | get JSON Schemas, and convert JSON to native values and back |
-| `wasm_tools_mcp` | expose tools to MCP clients (`register/2`, `unregister/1`) |
+| `wasm_tools_mcp` | expose tools to MCP clients (`register/2`, `unregister/1`), and let them load components and grant them (`register_management/2`) |
 | `wasm_tools_store`, `wasm_tools_store_dir` | keep installed components somewhere of your own (the behaviour), or in a directory |
 | `wasm_tools_fetch` | install from a URL or an OCI registry with a fetcher of your own (the behaviour) |
 
 `wasm_tools_component`, `wasm_tools_call`, `wasm_tools_policy`,
-`wasm_tools_registry`, `wasm_tools_install` and `wasm_tools_grant` are
+`wasm_tools_registry`, `wasm_tools_install`, `wasm_tools_grant` and `wasm_tools_manage` are
 internal, and so is any function without documentation. Their pages explain options the API takes, such as the
 capabilities and limits in `wasm_tools_policy`, but do not call them: they can
 change in any release.

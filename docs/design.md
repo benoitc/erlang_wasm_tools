@@ -447,7 +447,7 @@ What a host needs came next, for 0.3 (`docs/install.md`):
   compiled again, the next call has it, and a running call keeps its own. Wassette
   applies grants the same way, from the next call.
 - **A ceiling.** Optional for the Erlang API, which is trusted; required by the MCP
-  management tools to come. A key it leaves out allows nothing of that kind.
+  management tools. A key it leaves out allows nothing of that kind.
 - **A fetcher behaviour.** The library makes no network request; a host gives one for
   URLs and OCI references. A publisher's policy is recorded and never applied.
 - **Snapshots per component.** With `snapshot => true` the holder instantiates the

@@ -41,9 +41,9 @@ not depend on it otherwise.
   `tools/call` too (its default since 4.9.0).
 """.
 
--export([register/2, unregister/1]).
+-export([register/2, register_management/2, unregister/1]).
 -export([handle/2]).
--export([register_owned/2, unregister_owned/2]).
+-export([register_owned/2, unregister_owned/2, reg_entries/1, reg_name/2]).
 
 %% barrel_mcp is an optional application: these are its functions, absent when
 %% a project does not use MCP.
@@ -85,6 +85,39 @@ register(Target, Opts) when is_map(Opts) ->
             E
     end;
 register(_Target, Opts) ->
+    {error, err(invalid, bad_option, <<"MCP options are a map">>, #{got => Opts})}.
+
+-doc """
+Register the management tools of a registry: Wassette's built-in tools, under
+the same names and input schemas, so an MCP client can load components and
+change what they may reach.
+
+The registry must have a `ceiling`: no grant made through these tools goes
+past it. Options:
+
+- `sources` (required): the sources `load-component` accepts, as URIs:
+  `file:///srv/components/*`, `oci://ghcr.io/microsoft/*`,
+  `https://example.com/c/*`, or one exact URI. A `*` comes last, after a `/`.
+- `tools`: `all` (the default) or a list of the tool names.
+- `scope`: the barrel_mcp listener scope, as for `register/2`.
+- `env`: `fun((Id, Name) -> {ok, Value} | error)`, where a variable granted
+  through `grant-environment-variable-permission` gets its value. Without it
+  such a grant is refused: a value never comes from the client.
+- `catalog`: what `search-components` lists, `[#{name, description, uri}]`.
+- `load_opts`: options given to every install, such as `limits` or `snapshot`.
+- `timeout`: how long a management call may take, 120000 ms by default.
+
+See `wasm_tools_manage` for each tool.
+""".
+-spec register_management(wasm_tools:registry(), map()) -> {ok, exposed()} | {error, error()}.
+register_management(Registry, Opts) when is_map(Opts) ->
+    maybe
+        ok ?= available(),
+        {ok, Names} ?= wasm_tools_manage:names(maps:get(tools, Opts, all)),
+        {ok, Checked} ?= wasm_tools_manage:check_opts(Opts),
+        wasm_tools_registry:mcp_management(Registry, Names, Checked)
+    end;
+register_management(_Registry, Opts) ->
     {error, err(invalid, bad_option, <<"MCP options are a map">>, #{got => Opts})}.
 
 -doc "Take tools out of MCP. Only the tools the owner registered are removed.".
@@ -132,19 +165,29 @@ register_owned(Infos, Scope) ->
     try
         Entries = [{reg_name(Scope, Name), ?MODULE, handle, tool_opts(Def, Policy, Data)}
                    || {Name, Def, Policy, Data} <- Infos],
-        case barrel_mcp:reg_tools(Entries) of
-            ok ->
-                {ok, [Name || {Name, _, _, _} <- Infos]};
-            {error, {RegName, {name_taken, _}}} ->
-                {error, err(invalid, name_conflict,
-                            <<"barrel_mcp already has a tool of that name">>,
-                            #{name => RegName})};
-            {error, Why} ->
-                {error, err(invalid, mcp_refused, <<"barrel_mcp refused the tools">>,
-                            #{reason => Why})}
+        case reg_entries(Entries) of
+            ok -> {ok, [Name || {Name, _, _, _} <- Infos]};
+            {error, _} = E -> E
         end
     catch
-        throw:{json, E} -> {error, E};
+        throw:{json, E1} -> {error, E1}
+    end.
+
+-doc false.
+%% barrel_mcp's `reg_tools/1', its refusals made error values.
+-spec reg_entries([{term(), module(), atom(), map()}]) -> ok | {error, error()}.
+reg_entries(Entries) ->
+    try barrel_mcp:reg_tools(Entries) of
+        ok ->
+            ok;
+        {error, {RegName, {name_taken, _}}} ->
+            {error, err(invalid, name_conflict,
+                        <<"barrel_mcp already has a tool of that name">>,
+                        #{name => RegName})};
+        {error, Why} ->
+            {error, err(invalid, mcp_refused, <<"barrel_mcp refused the tools">>,
+                        #{reason => Why})}
+    catch
         exit:{noproc, _} -> {error, not_started()}
     end.
 
@@ -155,6 +198,8 @@ unregister_owned(Names, Owner) ->
     catch exit:{noproc, _} -> ok
     end.
 
+-doc false.
+-spec reg_name(atom() | binary() | undefined, binary()) -> term().
 reg_name(undefined, Name) -> Name;
 reg_name(Scope, Name) -> {Scope, Name}.
 

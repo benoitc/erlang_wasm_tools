@@ -39,10 +39,12 @@ Canonical ABI, WASI and limits stay there; a gap there is fixed there.
 | `wasm_tools_fetch` | the behaviour of a fetcher for URLs and OCI references |
 | `wasm_tools_json` | JSON Schema, and JSON to native values and back |
 | `wasm_tools_mcp` | the barrel_mcp adapter: registration, the handler, result mapping |
+| `wasm_tools_manage` | the MCP management tools: their definitions, and each one mapped to an install, a grant or a read of the registry |
 
-The supported API is `wasm_tools`, `wasm_tools_host`, `wasm_tools_json` and
-`wasm_tools_mcp`, their documented functions only (the README, "Supported
-API"); `ex_doc` groups them as API and the other four as internals. When users
+The supported API is `wasm_tools`, `wasm_tools_host`, `wasm_tools_json`,
+`wasm_tools_mcp` and the store and fetch behaviours, their documented functions
+only (the README, "Supported API"); `ex_doc` groups them as API and the others
+as internals. When users
 need a function of an internal module, add one to `wasm_tools` that delegates to
 it, as `authorize/2` does, and give helpers that modules share `-doc false`.
 
@@ -57,6 +59,7 @@ it, as `authorize/2` does, and give helpers that modules share `-doc false`.
 | `wasm_tools_snapshot_SUITE` | components loaded with a snapshot: the same answers, isolation and limits, an image taken again after a grant |
 | `wasm_tools_json_SUITE`, `wasm_tools_json_prop_SUITE` | the JSON mapping, by example and by property |
 | `wasm_tools_mcp_SUITE` | MCP, through barrel_mcp's server and client |
+| `wasm_tools_manage_SUITE` | the management tools through the same client: Wassette's definitions, sources, grants within the ceiling |
 | `wasm_tools_docs_SUITE` | every Erlang block of these pages |
 | `wasm_tools_examples_SUITE` | every example in `examples/` runs as written; the Elixir one through `mix deps.get` and `mix test`, skipped without `mix` |
 | `wasm_tools_interop_SUITE` | the same calls in wasmtime, answers compared; skipped without `wasmtime` |
@@ -69,8 +72,8 @@ rate, and a one-response HTTP server.
 The test components are in `test/fixtures/component/`, with their sources and
 WIT: `scripts/build-fixtures.sh` builds the Rust ones, and
 `scripts/build-tinygo-fixture.sh` the one in Go. Whole programs are in
-`examples/erlang/` (the calculator, data transform, HTTP client, custom host and
-MCP server; each module says how to run it) and `examples/elixir/` (a Mix
+`examples/erlang/` (the calculator, data transform, HTTP client, custom host, MCP
+server, and a host in the manner of Wassette; each module says how to run it) and `examples/elixir/` (a Mix
 project).
 
 The figures of [Benchmarks](benchmarks.md) and the toolchain rows of
@@ -122,6 +125,7 @@ barrel_mcp's cancel.
 | a JSON form | `s`, `n` and `j` in `wasm_tools_json` | both JSON suites |
 | tool naming | `tool_name` and `select` in `wasm_tools_component` | `wasm_tools_SUITE`, `wasm_tools_registry_SUITE` |
 | what MCP clients see | `tool_opts` and `reply` in `wasm_tools_mcp` | `wasm_tools_mcp_SUITE` |
+| a management tool | `definition` and `run` in `wasm_tools_manage` | `wasm_tools_manage_SUITE` |
 | a test component | `test/fixtures/component/<name>/`, then `scripts/build-fixtures.sh` | the suite using it |
 
 Then update the page that describes it; `wasm_tools_docs_SUITE` checks the Erlang

@@ -42,7 +42,7 @@ single component, call it directly (`wasm_tools:call/3`).
 
 -export([start_link/1, child_spec/1, stop/1]).
 -export([add/3, remove/2, remove/3, list/1, describe/2, checkout/2, stats/1]).
--export([mcp_register/3, mcp_unregister/2]).
+-export([mcp_register/3, mcp_unregister/2, mcp_management/3]).
 -export([config/1, install/6, uninstall/2, components/1, component/2, change/3]).
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
 
@@ -121,8 +121,11 @@ stats(Registry) ->
     gen_server:call(Registry, stats).
 
 -doc false.
-%% What `wasm_tools_install' needs before it loads: the fetcher and the ceiling.
--spec config(registry()) -> #{fetch := module() | undefined}.
+%% What an install needs before it loads, the fetcher, and what the MCP
+%% management tools need: the ceiling and their own options.
+-spec config(registry()) -> #{fetch := module() | undefined,
+                              ceiling := wasm_tools_grant:ceiling() | undefined,
+                              management := map() | undefined}.
 config(Registry) ->
     gen_server:call(Registry, config).
 
@@ -161,6 +164,14 @@ mcp_register(Registry, Which, Scope) ->
     gen_server:call(Registry, {mcp_register, Which, Scope}, infinity).
 
 -doc false.
+%% Register the management tools from inside the registry, so it owns them.
+%% The registry must have a ceiling.
+-spec mcp_management(registry(), [binary()], map()) ->
+          {ok, wasm_tools_mcp:exposed()} | {error, map()}.
+mcp_management(Registry, Names, Opts) ->
+    gen_server:call(Registry, {mcp_management, Names, Opts}, infinity).
+
+-doc false.
 -spec mcp_unregister(registry(), [binary()]) -> ok.
 mcp_unregister(Registry, Names) ->
     gen_server:call(Registry, {mcp_unregister, Names}, infinity).
@@ -176,7 +187,8 @@ init(Opts) ->
               counters => Counters, mcp => #{}, comps => #{},
               store => maps:get(store, Opts, undefined),
               fetch => maps:get(fetch, Opts, undefined),
-              ceiling => maps:get(ceiling, Opts, undefined)},
+              ceiling => maps:get(ceiling, Opts, undefined),
+              management => undefined},
     restore(State, maps:get(strict, Opts, false)).
 
 handle_call({add, Component, Opts}, _From, State) ->
@@ -219,10 +231,27 @@ handle_call({mcp_register, Which, Scope}, _From, #{tools := Tools, mcp := Mcp} =
         [Unknown | _] ->
             {reply, {error, unknown_tool(Unknown)}, State}
     end;
+handle_call({mcp_management, _Names, _Opts}, _From, #{ceiling := undefined} = State) ->
+    {reply, {error, #{class => invalid, kind => no_ceiling,
+                      msg => <<"the management tools need a registry with a ceiling">>,
+                      ctx => #{}}}, State};
+handle_call({mcp_management, Names, Opts}, _From, #{mcp := Mcp} = State) ->
+    Scope = maps:get(scope, Opts, undefined),
+    case wasm_tools_manage:register_owned(Names, Scope, Opts) of
+        {ok, Registered} ->
+            Exposed = #{names => Registered, owner => self(), registry => self(),
+                        scope => Scope},
+            {reply, {ok, Exposed},
+             State#{mcp := maps:merge(Mcp, maps:from_keys(Registered, Scope)),
+                    management := Opts}};
+        {error, _} = E ->
+            {reply, E, State}
+    end;
 handle_call({mcp_unregister, Names}, _From, State) ->
     {reply, ok, mcp_drop(Names, State)};
-handle_call(config, _From, #{fetch := Fetch} = State) ->
-    {reply, #{fetch => Fetch}, State};
+handle_call(config, _From, #{fetch := Fetch, ceiling := Ceiling,
+                             management := Management} = State) ->
+    {reply, #{fetch => Fetch, ceiling => Ceiling, management => Management}, State};
 handle_call({install, Id, Component, Bytes, Meta, Replace}, _From, State) ->
     case install_component(Id, Component, Bytes, Meta, Replace, State) of
         {ok, Names, State1} ->
