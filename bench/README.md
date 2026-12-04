@@ -15,7 +15,9 @@ a change; to use wasm_tools you do not.
 | `scripts/toolchains.sh` | the toolchain rows, one run at a time, each after the machine has been quiet for 30 s |
 | `scripts/snapshots.sh`, `scripts/probe_snapshot.erl` | a call with and without `snapshot => true`, for each toolchain's calculator, three times; the two loads side by side and warmed up, since the first 200 or so calls after a load cost more |
 | `scripts/versions.sh` | the same probe on two erlang_wasm releases, one after the other on one machine, to tell a change of release from a change of machine |
+| `scripts/benchmarks.sh` | everything `docs/benchmarks.md` reports, one run at a time, each after the machine has been quiet for 30 s: the bench group three times, `heapfloor.erl` twice, `floortp.erl` once |
 | `scripts/heapfloor.erl`, `scripts/floortp.erl` | the heap floor tables |
+| `scripts/probe_calls.erl`, `scripts/probe_heap.erl` | a call through wasm_tools, and the same call with erlang_wasm alone in a fresh process at three heap floors: run from checkouts of several releases, they tell a change of wasm_tools from one of erlang_wasm |
 | `scripts/probe_tc.erl`, `scripts/probe_rust.erl`, `scripts/probe_fetch3.erl`, `scripts/probe_config.erl` | the toolchain rows: load, first call, and the calls after it; `probe_config` for a component that reads `wasi:config/store`, called with no `http` grant so its request is refused |
 
 The suite tables come from `test/wasm_tools_bench_SUITE.erl`.

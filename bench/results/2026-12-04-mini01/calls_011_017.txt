@@ -1,0 +1,5 @@
+== calls_011_017: repo011b, start 2026-12-04 10:35:41, load averages { 0.83 1.31 1.85 }
+wasm_tools 0.1.1 on erlang_wasm 0.17.0
+calculator add: 192.2 us, then 191.0 us
+data_transform normalize: 905.3 us, then 895.2 us
+== end 10:35:47, load averages { 0.85 1.31 1.85 }

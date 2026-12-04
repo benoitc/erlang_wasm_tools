@@ -1,0 +1,39 @@
+== bench3: start 2026-12-04 10:26:40, load averages { 1.08 1.80 2.44 }
+===> Verifying dependencies...
+===> Analyzing applications...
+===> Compiling wasm_tools
+===> Running Common Test suites...
+%%% wasm_tools_bench_SUITE: .....
+All 5 tests passed.
+### Call latency
+| what | median (us) | p99 (us) |
+| --- | --- | --- |
+| calculator add: direct_inline | 95.6 | 150.4 |
+| calculator add: direct_spawned | 242.4 | 282.8 |
+| calculator add: wasm_tools:call/3 | 192.9 | 219.5 |
+| calculator add: through a registry | 195.1 | 221.8 |
+| data_transform normalize: direct_inline | 372.2 | 583.3 |
+| data_transform normalize: wasm_tools:call/3 | 918.0 | 1052.3 |
+### Inspect and load
+| what | median (us) | p99 (us) |
+| --- | --- | --- |
+| inspect calculator (13 KB) | 116.0 | 163.2 |
+| load and unload calculator | 6437.6 | 42006.2 |
+| inspect data_transform (49 KB) | 281.5 | 405.4 |
+| load and unload data_transform | 12385.4 | 13258.6 |
+| inspect http_client (85 KB) | 568.9 | 766.0 |
+| load and unload http_client | 12888.7 | 13390.3 |
+### MCP adapter
+| what | median (us) | p99 (us) |
+| --- | --- | --- |
+| native call through the registry | 203.6 | 389.9 |
+| wasm_tools_mcp:handle/2 (JSON in and out) | 202.0 | 229.0 |
+### Runner memory during a call (custom_host run)
+median 365 KB, max 365 KB of process memory (heap and stack; linear memory and compiled code are not in it)
+### Throughput, calculator add (15 schedulers)
+| callers | rate |
+| --- | --- |
+| 1 callers | 5134 calls/s |
+| 8 callers | 23197 calls/s |
+| 64 callers | 42313 calls/s |
+== bench3: end 2026-12-04 10:27:06, exit 0, load averages { 1.37 1.80 2.42 }

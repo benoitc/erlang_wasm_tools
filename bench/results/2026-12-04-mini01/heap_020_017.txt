@@ -1,0 +1,7 @@
+== heap_020_017: repo020, start 2026-12-04 10:35:58, load averages { 0.87 1.30 1.84 }
+erlang_wasm 0.17.0
+after one call in a fresh process (floor 16384): heap 17725 words
+spawned, floor 16384       894.0 us
+spawned, floor 32768       648.7 us
+spawned, floor 65536       548.7 us
+== end 10:36:03, load averages { 0.88 1.29 1.83 }
