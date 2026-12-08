@@ -259,7 +259,14 @@ spawn_call(#{policy := Policy, export := Export} = Tool, Args, Opts) ->
              context => maps:get(context, Opts, undefined), observer => Observer,
              meta => Meta, t0 => T0},
     Ref = make_ref(),
-    {Watchdog, WRef} = spawn_monitor(fun() -> watchdog(Call, Ref) end),
+    %% The runner is spawned here, so the tool and the arguments are copied
+    %% once, into its heap; a component's snapshot image can be a hundred
+    %% thousand words. It waits for the watchdog, which monitors it before
+    %% letting it run and stays the only process that kills it, and it goes
+    %% away by itself if this process dies before the watchdog starts.
+    Runner = spawn_opt(fun() -> await_start(Call, Ref) end, heap_opts(Policy)),
+    Light = Call#{tool := maps:remove(image, Tool), args := undefined},
+    {Watchdog, WRef} = spawn_monitor(fun() -> watchdog(Light, Ref, Runner) end),
     receive
         {Ref, runner, Runner} ->
             erlang:demonitor(WRef, [flush]),
@@ -267,9 +274,20 @@ spawn_call(#{policy := Policy, export := Export} = Tool, Args, Opts) ->
             {ok, #{runner => Runner, mref => MRef, watchdog => Watchdog,
                    alias => Alias, owner => Caller}};
         {'DOWN', WRef, process, Watchdog, Reason} ->
+            exit(Runner, kill),
             unalias(Alias),
             {error, err(trap, crashed, <<"the call could not start">>, #{reason => Reason})}
     end.
+
+%% A runner's heap: its floor, and the ceiling that kills it.
+heap_opts(Policy) ->
+    case wasm_tools_policy:heap_words(Policy) of
+        infinity -> [];
+        Words -> [{max_heap_size, #{size => Words, kill => true, error_logger => false}}]
+    end ++ case wasm_tools_policy:min_heap_words(Policy) of
+               0 -> [];
+               Floor -> [{min_heap_size, Floor}]
+           end.
 
 finish(MRef, Alias) ->
     erlang:demonitor(MRef, [flush]),
@@ -293,32 +311,25 @@ deadline(Ms) -> erlang:monotonic_time(millisecond) + Ms.
 
 %%% ------------------------------------------------------------- watchdog ---
 
-watchdog(#{registry := Registry, slot := Slot} = Call, Ref) ->
+watchdog(#{registry := Registry, slot := Slot} = Call, Ref, Runner) ->
     case Slot of
-        undefined -> watch(Call, Ref);
+        undefined -> watch(Call, Ref, Runner);
         _ ->
             Registry ! {wasm_tools_attach, Slot, self()},
-            try watch(Call, Ref)
+            try watch(Call, Ref, Runner)
             after Registry ! {wasm_tools_checkin, Slot}
             end
     end.
 
-watch(#{tool := #{policy := Policy}, caller := Caller, alias := Alias,
-        deadline := Deadline, registry := Registry} = Call, Ref) ->
+watch(#{caller := Caller, alias := Alias, deadline := Deadline,
+        registry := Registry} = Call, Ref, Runner) ->
     CallerRef = monitor(process, Caller),
     RegistryRef = case Registry of
                       undefined -> make_ref();
                       _ -> monitor(process, Registry)
                   end,
-    Heap = case wasm_tools_policy:heap_words(Policy) of
-               infinity -> [];
-               Words -> [{max_heap_size, #{size => Words, kill => true,
-                                           error_logger => false}}]
-           end ++ case wasm_tools_policy:min_heap_words(Policy) of
-                      0 -> [];
-                      Floor -> [{min_heap_size, Floor}]
-                  end,
-    {Runner, RunnerRef} = spawn_opt(fun() -> runner(Call) end, [monitor | Heap]),
+    RunnerRef = monitor(process, Runner),
+    Runner ! {Ref, start},
     Caller ! {Ref, runner, Runner},
     Wait = case Deadline of
                infinity -> infinity;
@@ -369,6 +380,19 @@ report(#{observer := Observer, meta := Meta, t0 := T0}, Why) ->
            Meta#{class => Class, kind => Kind}).
 
 %%% --------------------------------------------------------------- runner ---
+
+%% A runner waits for its watchdog's start. Until then it watches the caller,
+%% which spawned it: a caller that dies before starting a watchdog leaves no
+%% process behind.
+await_start(#{caller := Caller} = Call, Ref) ->
+    CallerRef = monitor(process, Caller),
+    receive
+        {Ref, start} ->
+            erlang:demonitor(CallerRef, [flush]),
+            runner(Call);
+        {'DOWN', CallerRef, process, Caller, _} ->
+            ok
+    end.
 
 runner(#{tool := Tool, args := Args, alias := Alias, deadline := Deadline,
          context := Context, observer := Observer, meta := Meta, t0 := T0}) ->
