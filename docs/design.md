@@ -26,9 +26,11 @@ Decisions taken by the maintainer:
   (`~> 0.17.0`): it runs a reactor's `_initialize`, which TinyGo and Go
   components need, and serves `wasi:config/store` for the `config` capability;
   0.3.0 needs 0.18.1 (`~> 0.18.1`), which restores a Python component's image
-  faster than it starts; the next release needs 0.21.0 (`~> 0.21.0`), which
+  faster than it starts; the next release needs 0.22.0 (`~> 0.22.0`): 0.21.0
   prepares a small module's functions once for every process instead of in
-  each call's runner, and bounds a guest's threads by the runner's heap.
+  each call's runner, and bounds a guest's threads by the runner's heap, and
+  0.22.0 changes nothing wasm_tools uses, and lets a project on it use
+  wasm_tools.
 - What a Wassette-like host needs goes in the library (2026-12-02): installed
   components, a store, grants while loaded, a ceiling, provisioning. The server
   around it (transports, an OCI client, Wassette's YAML files, a CLI) goes into
@@ -426,7 +428,7 @@ barrel_mcp, released as 4.9.0 before the MCP phase:
   {applications, [kernel, stdlib, wasm, barrel_mcp]}, {optional_applications,
   [barrel_mcp]}, ...]}`, the pattern erlang_wasm already uses (`{pkg_name, erlang_wasm}`,
   optional `common_test`, and `{h1, ..., {pkg, erlang_h1}}` in its deps).
-- `rebar.config`: `{deps, [{wasm, "~> 0.21.0", {pkg, erlang_wasm}}]}`.
+- `rebar.config`: `{deps, [{wasm, "~> 0.22.0", {pkg, erlang_wasm}}]}`.
   rebar3_hex 7.5.0 can only publish `~>` the locked version for a dependency
   whose package is named apart from its application, so a range across minor
   releases cannot be published. The next 0.x minor release stays out until it
