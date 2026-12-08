@@ -1,0 +1,8 @@
+== repo run 3, load { 4.04 3.53 3.00 }
+go snapshot false: after 200 calls, 20 rounds of 25: median 61263 us, slowest 64499 us
+go snapshot true: after 200 calls, 20 rounds of 25: median 6898 us, slowest 6998 us
+js snapshot false: after 200 calls, 20 rounds of 25: median 22400 us, slowest 23712 us
+js snapshot true: after 200 calls, 20 rounds of 25: median 13005 us, slowest 13585 us
+calculator add: 113.8 us, then 113.2 us
+data_transform normalize: 204.6 us, then 201.8 us
+== end, load { 4.25 3.70 3.11 }

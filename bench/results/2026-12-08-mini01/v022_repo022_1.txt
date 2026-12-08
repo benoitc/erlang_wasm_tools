@@ -1,0 +1,8 @@
+== repo022 run 1, load { 3.31 2.81 2.60 }
+go snapshot false: after 200 calls, 20 rounds of 25: median 61917 us, slowest 64377 us
+go snapshot true: after 200 calls, 20 rounds of 25: median 6886 us, slowest 7069 us
+js snapshot false: after 200 calls, 20 rounds of 25: median 22237 us, slowest 23405 us
+js snapshot true: after 200 calls, 20 rounds of 25: median 12868 us, slowest 13398 us
+calculator add: 113.2 us, then 112.8 us
+data_transform normalize: 203.2 us, then 204.0 us
+== end, load { 4.21 3.28 2.80 }
