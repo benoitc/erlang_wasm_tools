@@ -17,6 +17,7 @@ a change; to use wasm_tools you do not.
 | `scripts/versions.sh` | the same probe on two erlang_wasm releases, one after the other on one machine, to tell a change of release from a change of machine |
 | `scripts/benchmarks.sh` | everything `docs/benchmarks.md` reports, one run at a time, each after the machine has been quiet for 30 s: the bench group three times, `heapfloor.erl` twice, `floortp.erl` once |
 | `scripts/heapfloor.erl`, `scripts/floortp.erl` | the heap floor tables |
+| `results/2026-12-08-mini01/onecopy_*` | a call that copies its tool once against twice: `probe_snapshot.erl` for Go and JavaScript, `probe_calls.erl`, from two checkouts side by side |
 | `scripts/probe_calls.erl`, `scripts/probe_heap.erl` | a call through wasm_tools, and the same call with erlang_wasm alone in a fresh process at three heap floors: run from checkouts of several releases, they tell a change of wasm_tools from one of erlang_wasm |
 | `scripts/probe_tc.erl`, `scripts/probe_rust.erl`, `scripts/probe_fetch3.erl`, `scripts/probe_config.erl` | the toolchain rows: load, first call, and the calls after it; `probe_config` for a component that reads `wasi:config/store`, called with no `http` grant so its request is refused |
 
