@@ -1,0 +1,20 @@
+== floortp1: start 2026-12-08 13:29:50, load averages { 0.68 1.01 1.14 }
+=WARNING REPORT==== 8-Dec-2026::13:29:50.476756 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+floor       0: latency median 116.8 us, calls/s at 1/8/64 callers [8405,34472,
+                                                                   52955]
+floor    8192: latency median 113.5 us, calls/s at 1/8/64 callers [9906,37030,
+                                                                   53942]
+floor   16384: latency median 113.8 us, calls/s at 1/8/64 callers [9899,37025,
+                                                                   54470]
+floor   32768: latency median 115.8 us, calls/s at 1/8/64 callers [9952,37052,
+                                                                   53676]
+floor   65536: latency median 117.2 us, calls/s at 1/8/64 callers [9927,33582,
+                                                                   47821]
+floor       0: latency median 132.7 us, calls/s at 1/8/64 callers [8427,33448,
+                                                                   53702]
+floor   16384: latency median 121.4 us, calls/s at 1/8/64 callers [9838,37593,
+                                                                   54851]
+floor   65536: latency median 121.5 us, calls/s at 1/8/64 callers [9943,33285,
+                                                                   46247]
+== floortp1: end 2026-12-08 13:30:25, exit 0, load averages { 2.28 1.40 1.28 }
