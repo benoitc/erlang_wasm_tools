@@ -39,11 +39,13 @@ tools keep working until they are removed or the registry stops.
 ## A call runs in two processes of its own
 
 ```text
-caller ──> watchdog ──> runner
+caller ──> runner
+   └─────> watchdog ──(monitors, then starts)──> runner
 ```
 
 - The **runner** makes a fresh instance, calls the function, destroys the
-  instance and answers the caller.
+  instance and answers the caller. The caller spawns it, and it waits for the
+  watchdog before it starts; if the caller dies first, it goes away.
 - The **watchdog** starts the runner and is the only process that kills it: at
   the deadline, on `cancel/1`, when the caller exits, or when the registry
   stops. It tells the caller why.

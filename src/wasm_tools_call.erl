@@ -11,21 +11,27 @@ can only be stopped by killing that process. So every call runs in a *runner*
 process of its own, under a *watchdog*:
 
 ```
-caller ──spawn──> watchdog ──spawn, monitor──> runner
-   │                  │ monitors the caller        │
-   │                  │ and the registry           │
-   └── monitor ───────┼────────────────────────────┤
-   ^                  │ kills the runner at the    │
-   │                  │ deadline, on cancel, or    │
-   │                  │ when the caller or the     │
-   │                  │ registry is gone           │
-   └───────────── reply, by alias ─────────────────┘
+caller ──spawn──────────────────────────────────> runner (waits)
+   │                                                 ^
+   ├──spawn──> watchdog ──monitor, then start────────┤
+   │              │ monitors the caller              │
+   │              │ and the registry; kills the      │
+   │              │ runner at the deadline, on       │
+   │              │ cancel, or when the caller or    │
+   │              │ the registry is gone             │
+   ├── monitor ───┼──────────────────────────────────┤
+   └───────────── reply, by alias ───────────────────┘
 ```
 
-- The watchdog spawns the runner, so from the first instant some process knows
-  the runner and will stop it. It is the only process that kills a runner
-  (`cancel/1` asks it to), so it always knows why a runner died: its own kill,
-  or, when it did not kill, the runner's heap limit.
+- The caller spawns the runner, so the tool and the arguments are copied once,
+  into the runner's heap; a snapshot image can be a hundred thousand words.
+  The runner does nothing until the watchdog has monitored it and started it,
+  and until then it watches the caller, so a caller that dies first leaves no
+  process behind.
+- The watchdog is the only process that kills a runner (`cancel/1` asks it
+  to), so it always knows why a runner died: its own kill, or, when it did not
+  kill, the runner's heap limit. It gets the tool without its image or the
+  arguments, which it never reads.
 - The runner instantiates the prepared component with the policy's WASI imports
   and limits, calls the function, destroys the instance and replies to the
   caller's alias. A reply that comes after a cancel or a timeout finds the

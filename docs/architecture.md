@@ -92,7 +92,7 @@ taken, `bench/scripts/` holds the measurements no suite runs, and
 | holder | `load/2`, `add/3`, `install/3` | until `unload/1`, its owner's exit, or the registry removing the component; it also keeps the snapshot image, when there is one |
 | registry | `start_link/1` | as long as you supervise it |
 | watchdog | each call | the call |
-| runner | the watchdog | the call |
+| runner | each call; the watchdog starts it once it monitors it | the call |
 
 Nothing starts with the application: `wasm_tools.app.src` has no `mod`.
 
@@ -104,8 +104,10 @@ Nothing starts with the application: `wasm_tools.app.src` has no `mod`.
 2. `wasm_tools_call:start/3` lowers the limits to what the call asks, orders the
    arguments by parameter, and checks them with `wasm_component:check/2`. A bad
    one is answered here; nothing is spawned.
-3. The caller spawns the watchdog, which spawns the runner with
-   `min_heap_size` and `max_heap_size`.
+3. The caller spawns the runner, with `min_heap_size` and `max_heap_size`,
+   so the tool and the arguments are copied once, into its heap. The runner
+   waits. The caller then spawns the watchdog, which monitors the runner and
+   starts it.
 4. The runner builds the WASI imports and the host wrappers for this call,
    instantiates the prepared component (or restores its image, when it was
    loaded with `snapshot => true`, and instantiates if the restore fails:
@@ -147,7 +149,7 @@ At start, a registry with a store does the same for each stored component in
 | a capability | `wasi_opts` in `wasm_tools_policy`; for one that serves an interface, `provider` in `wasm_tools_component` too, so that `inspect/1` names it; and its grant, revoke and ceiling in `wasm_tools_grant` | `wasm_tools_policy_SUITE`, with a real component, `wasm_tools_SUITE` for `inspect/1`, `wasm_tools_install_SUITE` for grants |
 | what an install keeps, or where | `meta` in `wasm_tools_install`, `restore_one` in `wasm_tools_installed`, a `wasm_tools_store` module | `wasm_tools_install_SUITE` |
 | a limit | `limits_of` and `clamp` in `wasm_tools_policy` | `wasm_tools_policy_SUITE`, `wasm_tools_call_SUITE` |
-| how a call ends | `watch` in `wasm_tools_call` | `wasm_tools_call_SUITE` |
+| how a call starts and ends | `spawn_call`, `await_start` and `watch` in `wasm_tools_call` | `wasm_tools_call_SUITE` |
 | an error class | `normalize` in `wasm_tools_call`, `invalid` in `wasm_tools_component` | the suite that produces it |
 | a JSON form | `s`, `n` and `j` in `wasm_tools_json` | both JSON suites |
 | tool naming | `tool_name` and `select` in `wasm_tools_component` | `wasm_tools_SUITE`, `wasm_tools_registry_SUITE` |
