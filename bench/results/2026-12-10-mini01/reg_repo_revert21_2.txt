@@ -1,0 +1,4 @@
+== repo_revert21 run 2, load { 0.93 0.85 0.92 }
+erlang_wasm 0.23.0
+direct: median 97 us, slowest 99 us
+through a registry: median 104 us, slowest 112 us

@@ -1,0 +1,12 @@
+== heapfloor2: start 2026-12-10 10:08:37, load averages { 0.89 1.94 1.60 }
+=WARNING REPORT==== 10-Dec-2026::10:08:37.745503 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+calculator floor 0 words: median 105.3 us
+calculator floor 16384 words: median 93.0 us
+calculator floor 65536 words: median 92.8 us
+calculator floor 262144 words: median 92.9 us
+data_transform floor 0 words: median 211.1 us
+data_transform floor 16384 words: median 168.9 us
+data_transform floor 65536 words: median 165.2 us
+data_transform floor 262144 words: median 165.2 us
+== heapfloor2: end 2026-12-10 10:08:38, exit 0, load averages { 0.89 1.94 1.60 }

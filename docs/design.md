@@ -26,11 +26,10 @@ Decisions taken by the maintainer:
   (`~> 0.17.0`): it runs a reactor's `_initialize`, which TinyGo and Go
   components need, and serves `wasi:config/store` for the `config` capability;
   0.3.0 needs 0.18.1 (`~> 0.18.1`), which restores a Python component's image
-  faster than it starts; the next release needs 0.23.0 (`~> 0.23.0`): 0.21.0
-  prepares a small module's functions once for every process instead of in
-  each call's runner, and bounds a guest's threads by the runner's heap, and
-  0.22.0 and 0.23.0 change nothing wasm_tools uses, and let a project on
-  them use wasm_tools.
+  faster than it starts; 0.4.0 needs 0.23.0 (`~> 0.23.0`): 0.19.0 prepares a
+  small module's functions once for every process instead of in each call's
+  runner, 0.21.0 bounds a guest's threads by the runner's heap, and 0.22.0 and
+  0.23.0 change nothing wasm_tools uses but let a project on them use it.
 - What a Wassette-like host needs goes in the library (2026-12-02): installed
   components, a store, grants while loaded, a ceiling, provisioning. The server
   around it (transports, an OCI client, Wassette's YAML files, a CLI) goes into
@@ -94,9 +93,11 @@ Main decisions:
    `kind := unloaded`. Any process may call it. A registry that adds it starts its own
    holder, so the registry does not depend on the loader's lifetime.
 2. **A fresh instance per call, in a runner you can kill.** The caller spawns the runner
-   (monitored, `max_heap_size` with kill, reply through an alias). The runner first
-   spawns a watchdog that monitors the caller, the runner and the registry, and kills the
-   runner at the deadline or when one of them dies. A late reply after a cancel or timeout
+   (monitored, `max_heap_size` with kill, reply through an alias), which waits, and a
+   watchdog that monitors the caller, the runner and the registry, starts the runner,
+   and kills it at the deadline or when one of them dies. The caller spawns the runner
+   itself so the call's data, a snapshot image included, is copied once (since 0.4.0;
+   before, the watchdog spawned it, and the data was copied twice). A late reply after a cancel or timeout
    is dropped by the alias; a runner crash never sends an exit signal to the caller.
    The runner traps exits, so a helper process linked to it (an HTTP connection that
    the server closed, see E7) cannot kill the call; the deadline and a cancel use
