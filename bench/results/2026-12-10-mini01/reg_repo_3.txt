@@ -1,0 +1,4 @@
+== repo run 3, load { 0.84 0.83 0.91 }
+erlang_wasm 0.23.0
+direct: median 99 us, slowest 107 us
+through a registry: median 115 us, slowest 117 us

@@ -1,0 +1,10 @@
+== snap_tinygo_nosched2: start 2026-12-10 10:17:28, load averages { 0.77 1.20 1.37 }
+=WARNING REPORT==== 10-Dec-2026::10:17:28.717953 ===
+barrel_mcp: no request_state_key configured, using an ephemeral key. MRTR retries will fail after a restart, and on any other node. Configure request_state_key for anything beyond a single-node deployment.
+erlang_wasm 0.23.0, OTP 29
+size 103266 bytes
+snapshot false: load 52910 us, first call 12611 us
+snapshot true: load 10437 us, first call 802 us
+snapshot false: after 200 calls, 20 rounds of 25: median 112 us, slowest 126 us
+snapshot true: after 200 calls, 20 rounds of 25: median 113 us, slowest 121 us
+== snap_tinygo_nosched2: end 2026-12-10 10:17:31, exit 0, load averages { 0.79 1.20 1.37 }
