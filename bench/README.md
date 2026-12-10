@@ -19,6 +19,7 @@ a change; to use wasm_tools you do not.
 | `scripts/heapfloor.erl`, `scripts/floortp.erl` | the heap floor tables |
 | `results/2026-12-08-mini01/onecopy_*` | a call that copies its tool once against twice: `probe_snapshot.erl` for Go and JavaScript, `probe_calls.erl`, from two checkouts side by side |
 | `results/2026-12-08-mini01/v022_*` | the same probes on erlang_wasm 0.21.0 (`repo`) and 0.22.0 (`repo022`), alternating, three runs; the machine was busier (5-minute load 2.5 to 4, from outside Erlang) |
+| `results/2026-12-10-mini01/` | erlang_wasm 0.22.0 (`repo`) against 0.23.0 (`repo023`), alternating: the same probes three times (`v023_*`), then the JavaScript snapshot probe five times (`js023_*`), as two of the first three JavaScript runs on 0.23.0 were slow |
 | `scripts/probe_calls.erl`, `scripts/probe_heap.erl` | a call through wasm_tools, and the same call with erlang_wasm alone in a fresh process at three heap floors: run from checkouts of several releases, they tell a change of wasm_tools from one of erlang_wasm |
 | `scripts/probe_tc.erl`, `scripts/probe_rust.erl`, `scripts/probe_fetch3.erl`, `scripts/probe_config.erl` | the toolchain rows: load, first call, and the calls after it; `probe_config` for a component that reads `wasi:config/store`, called with no `http` grant so its request is refused |
 
