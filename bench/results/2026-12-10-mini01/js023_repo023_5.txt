@@ -1,0 +1,3 @@
+== repo023 run 5, load { 0.80 0.99 0.98 }
+snapshot false: after 200 calls, 20 rounds of 25: median 18837 us, slowest 19143 us
+snapshot true: after 200 calls, 20 rounds of 25: median 11369 us, slowest 11560 us
